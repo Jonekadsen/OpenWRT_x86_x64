@@ -108,6 +108,14 @@ jobs:
         chmod +x $OPENWRT_NAME/*.sh && cd openwrt
         $GITHUB_WORKSPACE/$DIY_P2_SH
 
+    # Siriling/5G-Modem-Support 里 quectel-cm 1.6.7 的归档哈希已过期（上游换了打包内容），
+    # 不修则必下载失败。上游更新后这里会 sed 不中，也就自动失效。
+    - name: Patch stale quectel-cm hash
+      run: |
+        f=openwrt/package/community/5G-Modem-Support/quectel_cm_5G/Makefile
+        sed -i 's/9c864c75b7ff0e3e60c5d515ab4521194b0c6642eb636e88f6e0ace630b9c54b/774d73c4b9e668dfacfe45a76b03b3cfa01de807041ff2e50a431d3803d32e93/' "$f"
+        grep -n PKG_MIRROR_HASH "$f"
+
     - name: Download the installation package
       id: package
       run: |
@@ -117,6 +125,12 @@ jobs:
         make download -j$(nproc)
         find dl -size -1024c -exec ls -l {} \;
         find dl -size -1024c -exec rm -f {} \;
+
+    # 这个包每次都在编译末尾才拉源码，单独提前拉：哈希再失效就 1 分钟炸，不用等 3 小时
+    - name: Pre-fetch quectel-cm source
+      run: |
+        cd openwrt
+        make package/community/5G-Modem-Support/quectel_cm_5G/download V=s
 
     - name: Verify defconfig survived the source upgrade
       run: |
@@ -145,7 +159,7 @@ jobs:
 
     - name: Organize and Rename Files
       id: organize
-      if: ${{ env.UPLOAD_FIRMWARE == 'true' && !cancelled() }}
+      if: ${{ success() && env.UPLOAD_FIRMWARE == 'true' }}
       run: |
         cd openwrt/bin/targets/x86/64
         rm -rf packages *rootfs.tar.gz *rootfs.img.gz *combined.img.gz *.bin *.config *.buildinfo *.json sha256sums *.manifest
@@ -154,14 +168,14 @@ jobs:
 
     - name: Upload the firmware to github
       uses: actions/upload-artifact@v4
-      if: steps.organize.outputs.status == 'success' && !cancelled()
+      if: success() && steps.organize.outputs.status == 'success'
       with:
         name: ${{ env.date1 }}_${{ env.OPENWRT_NAME }}_${{ env.OPENWRT_NAME1 }}_${{ github.run_number }}
         path: ${{ env.FIRMWARE }}
 
     - name: Generate release tags
       id: tag
-      if: env.UPLOAD_RELEASE == 'true' && !cancelled()
+      if: success() && env.UPLOAD_RELEASE == 'true'
       run: |
         echo "release_tag=${{ env.date2 }}" >> $GITHUB_OUTPUT
         KERNEL_VER=$(grep -m1 -oE '^CONFIG_LINUX_[0-9_]+=y' openwrt/.config | sed 's/CONFIG_LINUX_//;s/=y//;s/_/./g')
@@ -179,7 +193,7 @@ jobs:
 
     - name: Publish to release
       uses: softprops/action-gh-release@v2
-      if: steps.tag.outputs.status == 'success' && !cancelled()
+      if: success() && steps.tag.outputs.status == 'success'
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       with:
