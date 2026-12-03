@@ -1,11 +1,21 @@
 name: immortalwrt_x86_64
 
 on:
+  schedule:
+    # 每天 UTC 16:00 = 北京时间 00:00 开始编译
+    - cron: '0 16 * * *'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
 env:
-  REPO_URL: https://github.com/DHDAXCW/immortalwrt
-  REPO_BRANCH: openwrt-24.10
+  REPO_URL: https://github.com/immortalwrt/immortalwrt
+  REPO_BRANCH: openwrt-25.12
   CONFIG_FILE: immortalwrt/x86_64/defconfig
   DIY_P1_SH: immortalwrt/diy-part1.sh
   DIY_P2_SH: immortalwrt/diy-part2.sh
@@ -29,12 +39,21 @@ jobs:
         remove-android: 'true'
         remove-haskell: 'true'
         remove-codeql: 'true'
-        
+
     - name: Check out the project branch
-      uses: actions/checkout@main
+      uses: actions/checkout@v4
       with:
           fetch-depth: 0
-          
+
+    # 公开仓库 60 天无提交，GitHub 会自动停掉定时任务。每个周期留一个空提交保活。
+    - name: Keep the schedule alive
+      if: github.event_name == 'schedule'
+      run: |
+        git config user.name  "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        git commit --allow-empty -m "chore: keep scheduled build alive [skip ci]"
+        git push
+
     - name: Clean build caches
       run: |
         echo "Cleaning previous build artifacts and caches..."
@@ -58,24 +77,25 @@ jobs:
         sudo -E apt-get -qq autoremove --purge
         sudo -E apt-get -qq clean ) &
         sudo timedatectl set-timezone "$TZ"
-        
+
     - name: Initialize Environment and Display System Info
       env:
         DEBIAN_FRONTEND: noninteractive
       run: |
         chmod +x $OPENWRT_NAME/*.sh
         $GITHUB_WORKSPACE/$OPENWRT_NAME/system-Information.sh
-        
+
     - name: Download firmware source code
       run: |
         git clone --depth 1 $REPO_URL -b $REPO_BRANCH openwrt
+        echo "SOURCE_COMMIT=$(git -C openwrt rev-parse --short HEAD)" >> $GITHUB_ENV
 
     - name: Update & install feeds
       working-directory: ./openwrt
       run: |
         ./scripts/feeds update -a
         ./scripts/feeds install -a
-        
+
     - name: Load feeds.conf.default
       run: |
         chmod +x $OPENWRT_NAME/*.sh
@@ -97,7 +117,22 @@ jobs:
         make download -j$(nproc)
         find dl -size -1024c -exec ls -l {} \;
         find dl -size -1024c -exec rm -f {} \;
-             
+
+    - name: Verify defconfig survived the source upgrade
+      run: |
+        cd openwrt
+        grep -E '^CONFIG_[A-Za-z0-9_]+=y$' "$GITHUB_WORKSPACE/immortalwrt/x86_64/defconfig" | sort > /tmp/want.txt
+        grep -E '^CONFIG_[A-Za-z0-9_]+=y$' .config | sort > /tmp/have.txt
+        comm -23 /tmp/want.txt /tmp/have.txt > /tmp/dropped.txt
+        if [ -s /tmp/dropped.txt ]; then
+          echo "### ⚠️ 以下 defconfig 项在新源码/feed 中已不存在，被丢弃：" >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          cat /tmp/dropped.txt >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+        else
+          echo "✅ defconfig 全部生效，无丢弃项" >> $GITHUB_STEP_SUMMARY
+        fi
+
     - name: Compile the firmware
       id: compile
       run: |
@@ -116,12 +151,12 @@ jobs:
         rm -rf packages *rootfs.tar.gz *rootfs.img.gz *combined.img.gz *.bin *.config *.buildinfo *.json sha256sums *.manifest
         echo "FIRMWARE=$PWD" >> $GITHUB_ENV
         echo "status=success" >> $GITHUB_OUTPUT
-        
+
     - name: Upload the firmware to github
-      uses: actions/upload-artifact@main
+      uses: actions/upload-artifact@v4
       if: steps.organize.outputs.status == 'success' && !cancelled()
       with:
-        name: ${{ env.date1 }}_${{ env.OPENWRT_NAME }}_${{ env.OPENWRT_NAME1 }}
+        name: ${{ env.date1 }}_${{ env.OPENWRT_NAME }}_${{ env.OPENWRT_NAME1 }}_${{ github.run_number }}
         path: ${{ env.FIRMWARE }}
 
     - name: Generate release tags
@@ -129,17 +164,26 @@ jobs:
       if: env.UPLOAD_RELEASE == 'true' && !cancelled()
       run: |
         echo "release_tag=${{ env.date2 }}" >> $GITHUB_OUTPUT
-        touch release.txt
-        echo "📥 固件下载" >> release.txt
+        KERNEL_VER=$(grep -m1 -oE '^CONFIG_LINUX_[0-9_]+=y' openwrt/.config | sed 's/CONFIG_LINUX_//;s/=y//;s/_/./g')
+        {
+          echo "📥 固件下载"
+          echo ""
+          echo "| 项目 | 值 |"
+          echo "| --- | --- |"
+          echo "| 源码 | ${REPO_URL}@${REPO_BRANCH} |"
+          echo "| 源码提交 | \`${SOURCE_COMMIT}\` |"
+          echo "| 内核 | ${KERNEL_VER:-默认} |"
+          echo "| 构建时间 | $(date -u '+%Y-%m-%d %H:%M UTC') |"
+        } > release.txt
         echo "status=success" >> $GITHUB_OUTPUT
-        
+
     - name: Publish to release
-      uses: softprops/action-gh-release@v1
+      uses: softprops/action-gh-release@v2
       if: steps.tag.outputs.status == 'success' && !cancelled()
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       with:
         files: ${{ env.FIRMWARE }}/*
-        name: ${{ env.date3 }}
+        name: ${{ env.date2 }}
         tag_name: ${{ steps.tag.outputs.release_tag }}
         body_path: release.txt
