@@ -119,6 +119,15 @@ jobs:
         done
         grep -rn '^# PKG_MIRROR_HASH:=' openwrt/package/community | wc -l
 
+    # 25.12 的 rust 包默认 --set=llvm.download-ci-llvm=true，拉 Rust CI 的预编译 LLVM；
+    # 那个 artifact 只保留一段时间，1.96.0 的已被上游清理（404）。改成 false 源码编 LLVM。
+    # 24.10 分支本来就是 false，上游用它跑通过完整构建。
+    - name: Build rust LLVM from source
+      run: |
+        f=openwrt/feeds/packages/lang/rust/Makefile
+        sed -i 's/--set=llvm.download-ci-llvm=true/--set=llvm.download-ci-llvm=false/' "$f"
+        grep -n 'download-ci-llvm' "$f"
+
     # pcie_mhi 1.3.8 没适配 Linux 6.12：no_llseek 已被删除、bus_type.match 加了 const。
     # 只补这两处；整个驱动里其余的 API（netif_napi_add_weight、class_create）都已有版本判断。
     - name: Port pcie_mhi to Linux 6.12
