@@ -116,6 +116,16 @@ jobs:
         sed -i 's/9c864c75b7ff0e3e60c5d515ab4521194b0c6642eb636e88f6e0ace630b9c54b/774d73c4b9e668dfacfe45a76b03b3cfa01de807041ff2e50a431d3803d32e93/' "$f"
         grep -n PKG_MIRROR_HASH "$f"
 
+    # pcie_mhi 1.3.8 没适配 Linux 6.12：no_llseek 已被删除、bus_type.match 加了 const。
+    # 只补这两处；整个驱动里其余的 API（netif_napi_add_weight、class_create）都已有版本判断。
+    - name: Port pcie_mhi to Linux 6.12
+      run: |
+        f=openwrt/package/community/5G-Modem-Support/quectel_MHI/src/core/mhi_init.c
+        sed -i 's/no_llseek/noop_llseek/' "$f"
+        sed -i 's/^static int mhi_match(struct device \*dev, struct device_driver \*drv)$/static int mhi_match(struct device *dev, const struct device_driver *drv)/' "$f"
+        sed -i 's/to_mhi_driver(drv);/to_mhi_driver((struct device_driver *)drv);/' "$f"
+        grep -n 'noop_llseek\|mhi_match(struct\|to_mhi_driver(' "$f"
+
     - name: Download the installation package
       id: package
       run: |
