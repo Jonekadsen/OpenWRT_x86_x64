@@ -15,7 +15,7 @@ concurrency:
 
 env:
   REPO_URL: https://github.com/immortalwrt/immortalwrt
-  REPO_BRANCH: openwrt-24.10
+  REPO_BRANCH: openwrt-25.12
   CONFIG_FILE: immortalwrt/x86_64/defconfig
   DIY_P1_SH: immortalwrt/diy-part1.sh
   DIY_P2_SH: immortalwrt/diy-part2.sh
@@ -102,9 +102,14 @@ jobs:
         cd openwrt
         $GITHUB_WORKSPACE/$DIY_P1_SH
 
+    # 25.12 下 rust 依赖会把构建顶过 GitHub 的 6 小时单任务上限（rust 源码编 LLVM 约 +1h）。
+    # 只摘掉这 5 项：两个 rust 代理实现 + passwall/passwall2 里对应的开关。
+    # 其余包一个不少；SS 仍由 shadowsocks-libev 提供，TUIC 可走 sing-box。
     - name: Load config
       run: |
         [ -e "$CONFIG_FILE" ] && cat "$CONFIG_FILE" > openwrt/.config
+        sed -i -E '/^CONFIG_PACKAGE_(tuic-client|shadowsocks-rust-sslocal|shadowsocks-rust-ssserver|luci-app-passwall2_INCLUDE_Shadowsocks_Rust_Client|luci-app-passwall_INCLUDE_tuic_client)=y$/d' openwrt/.config
+        cp openwrt/.config "$GITHUB_WORKSPACE/defconfig.build"
         chmod +x $OPENWRT_NAME/*.sh && cd openwrt
         $GITHUB_WORKSPACE/$DIY_P2_SH
 
@@ -159,7 +164,7 @@ jobs:
     - name: Verify defconfig survived the source upgrade
       run: |
         cd openwrt
-        grep -E '^CONFIG_[A-Za-z0-9_]+=y$' "$GITHUB_WORKSPACE/immortalwrt/x86_64/defconfig" | sort > /tmp/want.txt
+        grep -E '^CONFIG_[A-Za-z0-9_]+=y$' "$GITHUB_WORKSPACE/defconfig.build" | sort > /tmp/want.txt
         grep -E '^CONFIG_[A-Za-z0-9_]+=y$' .config | sort > /tmp/have.txt
         comm -23 /tmp/want.txt /tmp/have.txt > /tmp/dropped.txt
         if [ -s /tmp/dropped.txt ]; then
