@@ -1,0 +1,22 @@
+{
+	"luci-app-frps": {
+		"description": "Grant access to LuCI app frps",
+		"read": {
+			"file": {
+				"/etc/passwd": [ "read" ],
+				"/etc/group": [ "read" ],
+				"/etc/init.d/frps": [ "exec" ]
+			},
+			"ubus": {
+				"service": [ "list" ]
+			},
+			"uci": [ "frps" ]
+		},
+		"write": {
+			"file": {
+				"/etc/init.d/frps": [ "exec" ]
+			},
+			"uci": [ "frps" ]
+		}
+	}
+}
