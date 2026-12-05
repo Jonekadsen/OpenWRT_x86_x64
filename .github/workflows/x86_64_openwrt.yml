@@ -110,9 +110,25 @@ jobs:
       run: |
         [ -e "$CONFIG_FILE" ] && cat "$CONFIG_FILE" > openwrt/.config
         sed -i -E '/^CONFIG_PACKAGE_(tuic-client|shadowsocks-rust-sslocal|shadowsocks-rust-ssserver|luci-app-passwall_INCLUDE_Shadowsocks_Rust_Client|luci-app-passwall_INCLUDE_Shadowsocks_Rust_Server|luci-app-passwall_INCLUDE_tuic_client|luci-app-passwall2_INCLUDE_Shadowsocks_Rust_Client|luci-app-passwall2_INCLUDE_Shadowsocks_Rust_Server|luci-app-passwall2_INCLUDE_tuic_client)=y$/d' openwrt/.config
+        echo 'CONFIG_CCACHE=y' >> openwrt/.config
         cp openwrt/.config "$GITHUB_WORKSPACE/defconfig.build"
         chmod +x $OPENWRT_NAME/*.sh && cd openwrt
         $GITHUB_WORKSPACE/$DIY_P2_SH
+
+    # ccache 只在本轮「成功结束」时才落盘，被 6h 砍掉则一粒都存不下来，救不了首轮超时；
+    # 它的价值是从第二轮起把 4h 压到 1~2h。所以现在装好、留给下一轮和每日 cron。
+    - name: Ensure ccache binary
+      run: command -v ccache || sudo apt-get install -y ccache
+
+    - name: Restore ccache
+      uses: actions/cache@v4
+      with:
+        path: |
+          openwrt/.ccache
+          ~/.ccache
+        key: ccache-${{ env.REPO_BRANCH }}-${{ github.run_id }}
+        restore-keys: |
+          ccache-${{ env.REPO_BRANCH }}-
 
     # diy-part1 用 --depth=1 从上游 HEAD 拉来的包，上游改打包方式/重写 tag 就会让
     # PKG_MIRROR_HASH（git 源码归档的校验值）失效，已连续踩中 quectel-cm、shadowsocks-libev。
