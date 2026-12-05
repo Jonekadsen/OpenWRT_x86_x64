@@ -106,6 +106,20 @@ jobs:
     # 实测这轮：08:14 开始编 rust（源码编 LLVM），到 11:29 被 6h 上限杀掉时还在编，单它一项就 3 小时以上。
     # 只摘掉这些项：两个 rust 代理实现，以及 passwall/passwall2 里会重新把它选回来的开关。
     # 其余包一个不少；SS 仍由 shadowsocks-libev 提供，TUIC 可走 sing-box。
+    # bpf-headers 要用 clang 编 eBPF 头文件。源码编 llvm 要 1h21（还会把 job 顶过 6h），
+    # 直接拉官方预编译包（21.1.6，与源码版本一致）放到 openwrt/llvm-bpf，
+    # HAS_PREBUILT_LLVM_TOOLCHAIN 就会是 y，BPF_TOOLCHAIN 选 PREBUILT，clang 现成。
+    - name: Provide prebuilt llvm-bpf toolchain
+      run: |
+        cd openwrt
+        url=https://downloads.openwrt.org/releases/25.12.0/targets/x86/64/llvm-bpf-21.1.6.Linux-x86_64.tar.zst
+        command -v zstd >/dev/null || sudo apt-get install -y zstd
+        curl -fsSL "$url" -o /tmp/llvm-bpf.tar.zst
+        tar --zstd -xf /tmp/llvm-bpf.tar.zst -C .
+        [ -f llvm-bpf/.llvm-version ] || echo 21.1.6 > llvm-bpf/.llvm-version
+        echo "clang: $(llvm-bpf/bin/clang --version | head -1)"
+        echo "llvm-version: $(cat llvm-bpf/.llvm-version)"
+
     - name: Load config
       run: |
         [ -e "$CONFIG_FILE" ] && cat "$CONFIG_FILE" > openwrt/.config
