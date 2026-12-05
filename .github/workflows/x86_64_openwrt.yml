@@ -109,7 +109,7 @@ jobs:
     - name: Load config
       run: |
         [ -e "$CONFIG_FILE" ] && cat "$CONFIG_FILE" > openwrt/.config
-        sed -i -E '/^CONFIG_PACKAGE_(tuic-client|shadowsocks-rust-sslocal|shadowsocks-rust-ssserver|luci-app-passwall_INCLUDE_Shadowsocks_Rust_Client|luci-app-passwall_INCLUDE_Shadowsocks_Rust_Server|luci-app-passwall_INCLUDE_tuic_client|luci-app-passwall2_INCLUDE_Shadowsocks_Rust_Client|luci-app-passwall2_INCLUDE_Shadowsocks_Rust_Server|luci-app-passwall2_INCLUDE_tuic_client)=y$/d' openwrt/.config
+        sed -i -E '/^CONFIG_PACKAGE_(tuic-client|shadowsocks-rust-sslocal|shadowsocks-rust-ssserver|unetd|unetd_VXLAN|luci-app-passwall_INCLUDE_Shadowsocks_Rust_Client|luci-app-passwall_INCLUDE_Shadowsocks_Rust_Server|luci-app-passwall_INCLUDE_tuic_client|luci-app-passwall2_INCLUDE_Shadowsocks_Rust_Client|luci-app-passwall2_INCLUDE_Shadowsocks_Rust_Server|luci-app-passwall2_INCLUDE_tuic_client)=y$/d' openwrt/.config
         echo 'CONFIG_CCACHE=y' >> openwrt/.config
         # 本配置里没有任何东西真的需要 eBPF 工具链：unetd 的 VXLAN 没开，libbpf 只要 libelf。
         # 但 DHDAXCW 的 defconfig 写死了 NEED_BPF_TOOLCHAIN=y，链条是
@@ -119,6 +119,20 @@ jobs:
         cp openwrt/.config "$GITHUB_WORKSPACE/defconfig.build"
         chmod +x $OPENWRT_NAME/*.sh && cd openwrt
         $GITHUB_WORKSPACE/$DIY_P2_SH
+
+    # 只删 .config 里的 =y 行没用：这些符号是 default y 或被 select，make defconfig 会原样还原。
+    # 必须在源头改：passwall 的 INCLUDE_Shadowsocks_Rust_* 就是 rust 真正的入口。
+    - name: Neutralise rust selectors
+      run: |
+        cd openwrt
+        files=$(grep -rlE 'config PACKAGE_luci-app-(passwall|passwall2)_INCLUDE_(Shadowsocks_Rust_(Client|Server)|tuic_client)' package feeds 2>/dev/null || true)
+        if [ -z "$files" ]; then
+          echo "no passwall INCLUDE config found"
+          exit 0
+        fi
+        echo "$files"
+        echo "$files" | xargs sed -i -E '/config PACKAGE_luci-app-(passwall|passwall2)_INCLUDE_(Shadowsocks_Rust_(Client|Server)|tuic_client)/,/endef/ s/^([[:space:]]*)default y/\1default n/'
+        grep -rhA5 'config PACKAGE_luci-app-passwall_INCLUDE_Shadowsocks_Rust_Client' package feeds 2>/dev/null | head -12 || true
 
     # ccache 只在本轮「成功结束」时才落盘，被 6h 砍掉则一粒都存不下来，救不了首轮超时；
     # 它的价值是从第二轮起把 4h 压到 1~2h。所以现在装好、留给下一轮和每日 cron。
@@ -182,10 +196,12 @@ jobs:
     - name: Assert no rust and no llvm-bpf in config
       run: |
         cd openwrt
-        bad=$(grep -E '^CONFIG_PACKAGE_[A-Za-z0-9_.-]*rust[A-Za-z0-9_.-]*=y$|^CONFIG_PACKAGE_tuic-client=y$|^CONFIG_USE_LLVM_BUILD=y$' .config || true)
+        bad=$(grep -E '^CONFIG_PACKAGE_[A-Za-z0-9_.-]*rust[A-Za-z0-9_.-]*=y$|^CONFIG_PACKAGE_tuic-client=y$|^CONFIG_USE_LLVM_BUILD=y$|^CONFIG_PACKAGE_unetd=y$' .config || true)
         if [ -n "$bad" ]; then
           echo "::error::rust 或 llvm-bpf 仍在配置里，编译必然超过 6 小时上限"
           echo "$bad"
+          echo "--- bpf chain ---"
+          grep -E 'NEED_BPF_TOOLCHAIN|BPF_TOOLCHAIN|USE_LLVM' .config || true
           exit 1
         fi
         echo "no rust packages, no llvm-bpf"
