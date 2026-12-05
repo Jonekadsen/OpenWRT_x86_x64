@@ -201,6 +201,13 @@ jobs:
         sed -i 's/to_mhi_driver(drv);/to_mhi_driver((struct device_driver *)drv);/' "$f"
         grep -n 'noop_llseek\|mhi_match(struct\|to_mhi_driver(' "$f"
 
+    # vpnc 的 Build/Compile 里是裸 `mkdir $(PKG_BUILD_DIR)/bin`，同一棵树里第二次
+    # 编译就 "File exists" 直接失败。只影响重跑，但一旦重跑就会掩盖真正的错误。
+    - name: Make vpnc build idempotent
+      run: |
+        sed -i 's|^\tmkdir \$(PKG_BUILD_DIR)/bin$|\tmkdir -p $(PKG_BUILD_DIR)/bin|' openwrt/feeds/packages/net/vpnc/Makefile
+        grep -n 'mkdir -p $(PKG_BUILD_DIR)/bin' openwrt/feeds/packages/net/vpnc/Makefile
+
     - name: Download the installation package
       id: package
       run: |
@@ -252,7 +259,10 @@ jobs:
       run: |
         cd openwrt
         echo -e "$(nproc) thread compile"
-        make -j$(nproc) || make -j1 || make -j1 V=s
+        # 只跑一次。原来的 `|| make -j1 || make -j1 V=s` 会在脏树里串行重编整棵
+        # 世界，既烧掉几小时又把真正的报错埋在重跑引发的次生错误后面。
+        # V=sc 让失败那一步的命令和 stderr 都留在日志里。
+        make -j$(nproc) V=sc
         echo "date1=$(date +'%Y.%m.%d')" >> $GITHUB_ENV
         echo "date2=$(date "+%Y年%m月%d日")" >> $GITHUB_ENV
         echo "status=success" >> $GITHUB_OUTPUT
