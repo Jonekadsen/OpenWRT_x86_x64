@@ -33,8 +33,15 @@ rm -rf feeds/packages/net/v2ray-geodata
 git clone https://github.com/sbwml/luci-app-mosdns -b v5 package/mosdns
 git clone https://github.com/sbwml/v2ray-geodata package/v2ray-geodata
 
-# 自定义 luci-app-frps：frps 服务端的 LuCI 管理界面
-if [ -d "$GITHUB_WORKSPACE/luci-app-frps" ]; then
-    rm -rf package/luci-app-frps
-    cp -r "$GITHUB_WORKSPACE/luci-app-frps" package/luci-app-frps
-fi
+
+# 默认界面语言设为简体中文（不覆盖用户已设置的值）
+mkdir -p package/base-files/files/etc/uci-defaults
+cat > package/base-files/files/etc/uci-defaults/99-luci-lang <<'UCIEOF'
+#!/bin/sh
+[ -n "$(uci -q get luci.main.lang)" ] || {
+    uci -q set luci.main.lang='zh_cn'
+    uci -q commit luci
+}
+exit 0
+UCIEOF
+chmod +x package/base-files/files/etc/uci-defaults/99-luci-lang
