@@ -121,18 +121,24 @@ jobs:
         $GITHUB_WORKSPACE/$DIY_P2_SH
 
     # 只删 .config 里的 =y 行没用：这些符号是 default y 或被 select，make defconfig 会原样还原。
-    # 必须在源头改：passwall 的 INCLUDE_Shadowsocks_Rust_* 就是 rust 真正的入口。
-    - name: Neutralise rust selectors
+    # 必须在源头改默认值：
+    #   passwall 的 INCLUDE_Shadowsocks_Rust_* → 拉起 shadowsocks-rust → rust 3h15
+    #   mesa 的 MESA_USE_LLVM → 拉起 NEED_BPF_TOOLCHAIN → tools/llvm-bpf 从源码编 clang 1h21
+    - name: Neutralise rust and llvm selectors
       run: |
         cd openwrt
-        files=$(grep -rlE 'config PACKAGE_luci-app-(passwall|passwall2)_INCLUDE_(Shadowsocks_Rust_(Client|Server)|tuic_client)' package feeds 2>/dev/null || true)
+        pat='config (PACKAGE_luci-app-(passwall|passwall2)_INCLUDE_(Shadowsocks_Rust_(Client|Server)|tuic_client)|MESA_USE_LLVM)'
+        files=$(grep -rlE "$pat" package feeds 2>/dev/null || true)
         if [ -z "$files" ]; then
-          echo "no passwall INCLUDE config found"
+          echo "nothing to neutralise"
           exit 0
         fi
         echo "$files"
-        echo "$files" | xargs sed -i -E '/config PACKAGE_luci-app-(passwall|passwall2)_INCLUDE_(Shadowsocks_Rust_(Client|Server)|tuic_client)/,/endef/ s/^([[:space:]]*)default y/\1default n/'
-        grep -rhA5 'config PACKAGE_luci-app-passwall_INCLUDE_Shadowsocks_Rust_Client' package feeds 2>/dev/null | head -12 || true
+        echo "$files" | xargs sed -i -E "/$pat/,/endef/ s/^([[:space:]]*)default y/\1default n/"
+        for f in $files; do
+          echo "--- $f"
+          grep -hA5 -E "$pat" "$f" | head -14 || true
+        done
 
     # ccache 只在本轮「成功结束」时才落盘，被 6h 砍掉则一粒都存不下来，救不了首轮超时；
     # 它的价值是从第二轮起把 4h 压到 1~2h。所以现在装好、留给下一轮和每日 cron。
