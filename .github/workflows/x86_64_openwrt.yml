@@ -127,7 +127,7 @@ jobs:
     - name: Neutralise rust and llvm selectors
       run: |
         cd openwrt
-        pat='config (PACKAGE_luci-app-(passwall|passwall2)_INCLUDE_(Shadowsocks_Rust_(Client|Server)|tuic_client)|MESA_USE_LLVM)'
+        pat='config (PACKAGE_luci-app-(passwall|passwall2)_INCLUDE_(Shadowsocks_Rust_(Client|Server)|tuic_client)|MESA_USE_LLVM|UNETD_VXLAN_SUPPORT)'
         files=$(grep -rlE "$pat" package feeds 2>/dev/null || true)
         if [ -z "$files" ]; then
           echo "nothing to neutralise"
