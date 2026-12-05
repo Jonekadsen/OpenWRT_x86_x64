@@ -32,3 +32,9 @@ popd
 rm -rf feeds/packages/net/v2ray-geodata
 git clone https://github.com/sbwml/luci-app-mosdns -b v5 package/mosdns
 git clone https://github.com/sbwml/v2ray-geodata package/v2ray-geodata
+
+# 自定义 luci-app-frps：frps 服务端的 LuCI 管理界面
+if [ -d "$GITHUB_WORKSPACE/luci-app-frps" ]; then
+    rm -rf package/luci-app-frps
+    cp -r "$GITHUB_WORKSPACE/luci-app-frps" package/luci-app-frps
+fi
