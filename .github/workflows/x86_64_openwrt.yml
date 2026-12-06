@@ -122,7 +122,9 @@ jobs:
 
     - name: Load config
       run: |
-        [ -e "$CONFIG_FILE" ] && cat "$CONFIG_FILE" > openwrt/.config
+        # defconfig 若带 CRLF，下面所有 `=y$` 的 sed 全部失配（$ 落在 \r 之后），
+        # 会静默把该删的包全留下 —— 先统一成 LF。
+        [ -e "$CONFIG_FILE" ] && sed -e 's/\r$//' "$CONFIG_FILE" > openwrt/.config
         sed -i -E '/^CONFIG_PACKAGE_(tuic-client|shadowsocks-rust-sslocal|shadowsocks-rust-ssserver|unetd|unetd_VXLAN|luci-app-passwall_INCLUDE_Shadowsocks_Rust_Client|luci-app-passwall_INCLUDE_Shadowsocks_Rust_Server|luci-app-passwall_INCLUDE_tuic_client|luci-app-passwall2_INCLUDE_Shadowsocks_Rust_Client|luci-app-passwall2_INCLUDE_Shadowsocks_Rust_Server|luci-app-passwall2_INCLUDE_tuic_client)=y$/d' openwrt/.config
         echo 'CONFIG_CCACHE=y' >> openwrt/.config
         # 本配置里没有任何东西真的需要 eBPF 工具链：unetd 的 VXLAN 没开，libbpf 只要 libelf。
