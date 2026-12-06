@@ -138,6 +138,26 @@ jobs:
     # 必须在源头改默认值：
     #   passwall 的 INCLUDE_Shadowsocks_Rust_* → 拉起 shadowsocks-rust → rust 3h15
     #   mesa 的 MESA_USE_LLVM → 拉起 NEED_BPF_TOOLCHAIN → tools/llvm-bpf 从源码编 clang 1h21
+    # rust 一旦被重新选上，构建必然超 6h；llvm-bpf 从源码编 clang 要 1h20。
+    # 这里前置断言，配错就 30 秒内失败，不白跑几小时。
+    - name: Assert no rust and no llvm-bpf in config
+      run: |
+        cd openwrt
+        # 注意 INCLUDE_* 这几个：passwall 的 INCLUDE_Shadowsocks_Rust_Client=y 会 select
+        # shadowsocks-rust-sslocal -> rust/host，光看 CONFIG_PACKAGE_rust 是抓不到的。
+        # RUBY_ENABLE_YJIT 是 rust 唯一剩下的入口：ruby/Makefile 里
+        # PKG_BUILD_DEPENDS:=ruby/host RUBY_ENABLE_YJIT:rust/host，而它 default y if x86_64。
+        # PKG_BUILD_DEPENDS 不出现在 .config 的 PACKAGE_ 里，所以必须单独盯这个符号。
+        bad=$(grep -E '^CONFIG_PACKAGE_(rust|rust-[A-Za-z0-9_.-]+|shadowsocks-rust[A-Za-z0-9_.-]*|tuic-client|shadow-tls)=y$|^CONFIG_PACKAGE_luci-app-passwall2?_INCLUDE_(Shadowsocks_Rust_(Client|Server)|tuic_client|Shadow_TLS)=y$|^CONFIG_USE_LLVM_BUILD=y$|^CONFIG_RUBY_ENABLE_YJIT=y$' .config || true)
+        if [ -n "$bad" ]; then
+          echo "::error::rust 或 llvm-bpf 仍在配置里，编译必然超过 6 小时上限（rust 单项实测 4 小时）"
+          echo "$bad"
+          echo "--- bpf chain ---"
+          grep -E 'NEED_BPF_TOOLCHAIN|BPF_TOOLCHAIN|USE_LLVM' .config || true
+          exit 1
+        fi
+        echo "no rust packages, no llvm-bpf"
+
     - name: Neutralise rust and llvm selectors
       run: |
         cd openwrt
@@ -217,26 +237,6 @@ jobs:
         make download -j$(nproc)
         find dl -size -1024c -exec ls -l {} \;
         find dl -size -1024c -exec rm -f {} \;
-
-    # rust 一旦被重新选上，构建必然超 6h；llvm-bpf 从源码编 clang 要 1h20。
-    # 这里前置断言，配错就 30 秒内失败，不白跑几小时。
-    - name: Assert no rust and no llvm-bpf in config
-      run: |
-        cd openwrt
-        # 注意 INCLUDE_* 这几个：passwall 的 INCLUDE_Shadowsocks_Rust_Client=y 会 select
-        # shadowsocks-rust-sslocal -> rust/host，光看 CONFIG_PACKAGE_rust 是抓不到的。
-        # RUBY_ENABLE_YJIT 是 rust 唯一剩下的入口：ruby/Makefile 里
-        # PKG_BUILD_DEPENDS:=ruby/host RUBY_ENABLE_YJIT:rust/host，而它 default y if x86_64。
-        # PKG_BUILD_DEPENDS 不出现在 .config 的 PACKAGE_ 里，所以必须单独盯这个符号。
-        bad=$(grep -E '^CONFIG_PACKAGE_(rust|rust-[A-Za-z0-9_.-]+|shadowsocks-rust[A-Za-z0-9_.-]*|tuic-client|shadow-tls)=y$|^CONFIG_PACKAGE_luci-app-passwall2?_INCLUDE_(Shadowsocks_Rust_(Client|Server)|tuic_client|Shadow_TLS)=y$|^CONFIG_USE_LLVM_BUILD=y$|^CONFIG_RUBY_ENABLE_YJIT=y$' .config || true)
-        if [ -n "$bad" ]; then
-          echo "::error::rust 或 llvm-bpf 仍在配置里，编译必然超过 6 小时上限（rust 单项实测 4 小时）"
-          echo "$bad"
-          echo "--- bpf chain ---"
-          grep -E 'NEED_BPF_TOOLCHAIN|BPF_TOOLCHAIN|USE_LLVM' .config || true
-          exit 1
-        fi
-        echo "no rust packages, no llvm-bpf"
 
     # 这个包每次都在编译末尾才拉源码，单独提前拉：哈希再失效就 1 分钟炸，不用等 3 小时
     - name: Pre-fetch quectel-cm source
