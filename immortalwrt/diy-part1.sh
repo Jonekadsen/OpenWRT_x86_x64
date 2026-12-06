@@ -11,6 +11,8 @@ function merge_package(){
     rm -rf $repo
 }
 
+rm -rf feeds/luci/applications/luci-app-passwall
+rm -rf feeds/luci/applications/luci-app-passwall2
 rm -rf feeds/luci/themes/luci-theme-argon
 rm -rf feeds/luci/applications/luci-app-argon-config
 
@@ -18,7 +20,8 @@ rm -rf feeds/luci/applications/luci-app-argon-config
 mkdir package/community
 pushd package/community
 git clone --depth=1 https://github.com/fw876/helloworld
-git clone --depth=1 https://github.com/xiaorouji/openwrt-passwall2
+# 不再编 passwall / passwall2：它们的 INCLUDE_Shadowsocks_Rust_* 会 select 出 rust 工具链，
+# 而 rust/host 单编就要 4 小时，直接把 6 小时上限撑爆。用户只需要 openclash + ssr-plus。
 git clone --depth=1 https://github.com/nikkinikki-org/OpenWrt-nikki
 git clone --depth=1 https://github.com/DHDAXCW/dhdaxcw-app
 git clone --depth=1 https://github.com/jerrykuku/luci-theme-argon
