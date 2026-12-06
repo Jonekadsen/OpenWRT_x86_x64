@@ -41,7 +41,7 @@ jobs:
         remove-codeql: 'true'
 
     - name: Check out the project branch
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       with:
           fetch-depth: 0
 
@@ -182,7 +182,7 @@ jobs:
       run: command -v ccache || sudo apt-get install -y ccache
 
     - name: Restore ccache
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: |
           openwrt/.ccache
@@ -284,7 +284,7 @@ jobs:
         echo "status=success" >> $GITHUB_OUTPUT
 
     - name: Upload the firmware to github
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       if: success() && steps.organize.outputs.status == 'success'
       with:
         name: ${{ env.date1 }}_${{ env.OPENWRT_NAME }}_${{ env.OPENWRT_NAME1 }}_${{ github.run_number }}
@@ -309,7 +309,7 @@ jobs:
         echo "status=success" >> $GITHUB_OUTPUT
 
     - name: Publish to release
-      uses: softprops/action-gh-release@v2
+      uses: softprops/action-gh-release@v3
       if: success() && steps.tag.outputs.status == 'success'
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
