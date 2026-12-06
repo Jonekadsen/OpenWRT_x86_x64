@@ -225,9 +225,12 @@ jobs:
         cd openwrt
         # 注意 INCLUDE_* 这几个：passwall 的 INCLUDE_Shadowsocks_Rust_Client=y 会 select
         # shadowsocks-rust-sslocal -> rust/host，光看 CONFIG_PACKAGE_rust 是抓不到的。
-        bad=$(grep -E '^CONFIG_PACKAGE_(rust|rust-[A-Za-z0-9_.-]+|shadowsocks-rust[A-Za-z0-9_.-]*|tuic-client|shadow-tls)=y$|^CONFIG_PACKAGE_luci-app-passwall2?_INCLUDE_(Shadowsocks_Rust_(Client|Server)|tuic_client|Shadow_TLS)=y$|^CONFIG_USE_LLVM_BUILD=y$' .config || true)
+        # RUBY_ENABLE_YJIT 是 rust 唯一剩下的入口：ruby/Makefile 里
+        # PKG_BUILD_DEPENDS:=ruby/host RUBY_ENABLE_YJIT:rust/host，而它 default y if x86_64。
+        # PKG_BUILD_DEPENDS 不出现在 .config 的 PACKAGE_ 里，所以必须单独盯这个符号。
+        bad=$(grep -E '^CONFIG_PACKAGE_(rust|rust-[A-Za-z0-9_.-]+|shadowsocks-rust[A-Za-z0-9_.-]*|tuic-client|shadow-tls)=y$|^CONFIG_PACKAGE_luci-app-passwall2?_INCLUDE_(Shadowsocks_Rust_(Client|Server)|tuic_client|Shadow_TLS)=y$|^CONFIG_USE_LLVM_BUILD=y$|^CONFIG_RUBY_ENABLE_YJIT=y$' .config || true)
         if [ -n "$bad" ]; then
-          echo "::error::rust 或 llvm-bpf 仍在配置里，编译必然超过 6 小时上限"
+          echo "::error::rust 或 llvm-bpf 仍在配置里，编译必然超过 6 小时上限（rust 单项实测 4 小时）"
           echo "$bad"
           echo "--- bpf chain ---"
           grep -E 'NEED_BPF_TOOLCHAIN|BPF_TOOLCHAIN|USE_LLVM' .config || true
