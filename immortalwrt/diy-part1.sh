@@ -29,7 +29,10 @@ git clone --depth=1 https://github.com/gdy666/luci-app-lucky
 popd
 
 # add luci-app-mosdns
+# 25.12 用 apk，文件所有权严格：feeds 里的 mosdns 5.3.3 与本仓克隆的 sbwml mosdns(5.3.3)
+# 都会装 etc/init.d/mosdns，装包时报 trying to overwrite -> 直接删掉 feeds 版，只留 sbwml 版
 rm -rf feeds/packages/net/v2ray-geodata
+rm -rf feeds/packages/net/mosdns
 git clone https://github.com/sbwml/luci-app-mosdns -b v5 package/mosdns
 git clone https://github.com/sbwml/v2ray-geodata package/v2ray-geodata
 
