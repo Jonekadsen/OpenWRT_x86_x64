@@ -8,6 +8,7 @@ output=$3
 export MIGRATION_APK_KEY=$4
 shift 4
 cd "$sdk"
+export PATH="$sdk/staging_dir/host/bin:$PATH"
 mkdir -p "$output" package/migration
 # Sign each SDK package as it is created, using the ImageBuilder's local key.
 python3 - <<'PYSDK'
@@ -25,7 +26,7 @@ PYSDK
 # Only package recipes used by the adapters are installed. The SDK feed refs
 # are checked against the release metadata before invoking this script.
 ./scripts/feeds update base packages luci
-./scripts/feeds install luci-base luci-compat dnsmasq-full curl ca-bundle ip-full ruby-yaml kmod-tun unzip golang
+./scripts/feeds install luci-base luci-compat dnsmasq-full curl ca-bundle ip-full ruby-yaml kmod-tun unzip
 
 selected=()
 recipes=()
@@ -46,7 +47,8 @@ for plugin in "$@"; do
                 exit 1
             fi
             make -C "$recipe/tools/po2lmo"
-            export PATH="$sdk/$recipe/tools/po2lmo:$PATH"
+            install -Dm755 "$recipe/tools/po2lmo/src/po2lmo" "$sdk/staging_dir/hostpkg/bin/po2lmo"
+            export PATH="$sdk/staging_dir/hostpkg/bin:$PATH"
             selected+=(luci-app-openclash)
             recipes+=(luci-app-openclash)
             ;;
@@ -62,6 +64,14 @@ for plugin in "$@"; do
             recipes+=(lucky luci-app-lucky)
             ;;
         openlist)
+            # Use the official Go host binary for the same compiler release as
+            # the pinned SDK feed. The SDK Go recipe uses its musl cross compiler.
+            grep -qx 'GO_VERSION_MAJOR_MINOR:=1.26' feeds/packages/lang/golang/golang1.26/Makefile
+            grep -qx 'GO_VERSION_PATCH:=8' feeds/packages/lang/golang/golang1.26/Makefile
+            go_host="$sdk/staging_dir/hostpkg/lib/go-1.26"
+            mkdir -p "$go_host" "$sdk/staging_dir/hostpkg/bin"
+            tar -xzf "$incoming/go-openlist.tar.gz" -C "$go_host" --strip-components=1
+            ln -sfn ../lib/go-1.26/bin/go "$sdk/staging_dir/hostpkg/bin/go"
             cp -a "$source_dir/openlist" "$source_dir/luci-app-openlist" package/migration/
             # Initialize a fresh database at service start and retain restored data.
             sed -i '\|$(CURDIR)/files/data.db|d' package/migration/openlist/Makefile
@@ -73,11 +83,12 @@ for plugin in "$@"; do
     esac
 done
 
-make defconfig
+printf '%s\n' '# CONFIG_ALL is not set' '# CONFIG_ALL_NONSHARED is not set' \
+    '# CONFIG_ALL_KMODS is not set' CONFIG_USE_APK=y > .config
 for name in "${selected[@]}"; do
     printf 'CONFIG_PACKAGE_%s=m\n' "$name" >> .config
 done
-printf '%s\n' CONFIG_USE_APK=y CONFIG_PACKAGE_firewall4=m >> .config
+printf '%s\n' CONFIG_PACKAGE_firewall4=m >> .config
 make defconfig
 grep -qx CONFIG_USE_APK=y .config
 for name in "${selected[@]}"; do
@@ -90,7 +101,10 @@ done
 jobs=$(nproc)
 (( jobs <= 4 )) || jobs=4
 for name in "${recipes[@]}"; do
-    make "package/migration/$name/compile" -j"$jobs" V=s
+    # Target runtime dependencies come from the signed distribution indexes.
+    # Build the selected recipe with the SDK cross toolchain and preserve its
+    # dependency metadata for the ImageBuilder solver to enforce.
+    make -C "$sdk/package/migration/$name" TOPDIR="$sdk" SDK=1 compile -j"$jobs" V=s
 done
 for name in "${selected[@]}"; do
     mapfile -t files < <(find bin/packages -type f -name "$name-[0-9]*.apk")

@@ -149,6 +149,9 @@ def install_plugins(work, ib, apk, output, force_sdk):
         if 'openclash' in sdk_groups:
             url, digest = PLUGINS['openclash']['core']
             download(url, incoming / 'mihomo.gz', digest)
+        if 'openlist' in sdk_groups:
+            url, digest = openlist['go_host']
+            download(url, incoming / 'go-openlist.tar.gz', digest)
         if 'lucky' in sdk_groups:
             url, digest = lucky['binary']
             download(url, incoming / Path(url).name, digest)

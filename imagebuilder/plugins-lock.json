@@ -20,6 +20,7 @@
   },
   "openlist": {
     "minimum": {"openlist": "4.2.10-r1", "luci-app-openlist": "4.2.4-r1"},
+    "go_host": ["https://go.dev/dl/go1.26.8.linux-amd64.tar.gz", "d0f743b33e8d8945e6b1f432edd15785c70507121d6e2a723b21285eddf8b57b"],
     "release_bundle": ["https://github.com/OpenListTeam/OpenList-OpenWRT/releases/download/v4.2.10/SNAPSHOT-x86_64.tar.gz", "36e6ea11f023041329e7afb944c05a8b739fd4962b9b28a203657c80eebf106f"],
     "source": ["https://codeload.github.com/OpenListTeam/luci-app-openlist/tar.gz/6b69a85fcc2ce0814eec8044d1c32ad5d181b87e", "49b6e4eeb79d050df6b3415a8d6c115c4dfac53920f169e0f55830d2421ca49e"]
   }

@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+import json
+import shlex
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+import pexpect
+
+from build import RELEASE, fail_unless, run
+
+
+def boot(console):
+    console.expect(r'Please press Enter to activate this console', timeout=240)
+    console.sendline('')
+    console.expect(r'root@[^:\r\n]+:[^\r\n]*# ', timeout=60)
+
+
+def check(console, results, label, command):
+    console.sendline(f'( {command} ); printf \'\\n__QEMU_%s__\\n\' "$?"')
+    console.expect(r'\r?\n__QEMU_(\d+)__\r?\n', timeout=75)
+    code = int(console.match.group(1))
+    results[label] = 'pass' if code == 0 else f'fail ({code})'
+    print(f'{label} {results[label]}', flush=True)
+    if code:
+        print(console.before, flush=True)
+
+
+def file_command(path, *lines):
+    return f'printf \'%s\\n\' {shlex.join(lines)} > {shlex.quote(path)}'
+
+
+def smoke(console, results):
+    boot(console)
+    kernel = RELEASE['kernel'].split('~', 1)[0]
+    check(console, results, 'UEFI, kernel and SquashFS',
+          f'test -d /sys/firmware/efi && test "$(uname -r)" = {kernel} && '
+          'grep -q " /rom squashfs " /proc/mounts')
+    check(console, results, 'Fresh LAN, hostname and Argon defaults',
+          'for n in $(seq 1 30); do ip -4 addr show br-lan | grep -q 192.168.11.1 && break; sleep 1; done; '
+          'ip -4 addr show br-lan | grep -Fq 192.168.11.1 && '
+          'test "$(uci get system.@system[0].hostname)" = OpenWrt && '
+          'test "$(uci get luci.main.mediaurlbase)" = /luci-static/argon')
+    check(console, results, 'VirtIO, igb and IPv6 ULA',
+          'test "$(basename "$(readlink -f /sys/class/net/eth0/device/driver)")" = virtio_net && '
+          'test "$(basename "$(readlink -f /sys/class/net/eth1/device/driver)")" = igb && '
+          'test -n "$(uci get network.globals.ula_prefix)" && '
+          'ip -6 addr show br-lan | grep -q inet6')
+    check(console, results, 'PPP, PPPoE, TUN and nftables',
+          'test -c /dev/ppp && test -c /dev/net/tun && test -x /lib/netifd/ppp-up && '
+          'ls /usr/lib/pppd/*/*pppoe*.so >/dev/null && '
+          'nft list table inet fw4 >/dev/null && ip tuntap add dev smktun mode tun && ip link del smktun')
+    check(console, results, 'LuCI HTTP',
+          'wget -q -T 10 -O /dev/null http://127.0.0.1/cgi-bin/luci/')
+    mihomo = '/etc/openclash/core/clash_meta'
+    config = file_command('/tmp/migration-clash.yaml', 'mixed-port: 17890', 'mode: rule',
+                          'external-controller: 127.0.0.1:19090', 'rules: ["MATCH,DIRECT"]')
+    check(console, results, 'OpenClash LuCI, init and Mihomo configuration',
+          f'apk info -e luci-app-openclash && sh -n /etc/init.d/openclash && {config} && '
+          f'{mihomo} -v && {mihomo} -t -d /tmp/migration-clash -f /tmp/migration-clash.yaml')
+    check(console, results, 'Lucky procd service',
+          'uci set lucky.@lucky[0].enabled=1 && '
+          'uci set lucky.@lucky[0].configdir=/tmp/migration-lucky && /etc/init.d/lucky start && '
+          'for n in $(seq 1 20); do pidof lucky && exit 0; sleep 1; done; exit 1')
+    check(console, results, 'OpenList HTTP service with fresh database',
+          'openlist version && uci set openlist.@openlist[0].enabled=1 && '
+          'uci set openlist.@openlist[0].data_dir=/tmp/migration-openlist && /etc/init.d/openlist start && '
+          'for n in $(seq 1 30); do wget -q -T 2 -O /dev/null http://127.0.0.1:5244/ && exit 0; '
+          'sleep 1; done; exit 1')
+    config = file_command('/tmp/migration-frps.toml', 'bindAddr = "127.0.0.1"', 'bindPort = 17000')
+    check(console, results, 'FRPS configuration and TCP listener',
+          f'{config} && frps verify -c /tmp/migration-frps.toml && '
+          'frps -c /tmp/migration-frps.toml >/tmp/migration-frps.log 2>&1 & '
+          'for n in $(seq 1 20); do grep -q "0100007F:4268.* 0A " /proc/net/tcp && exit 0; '
+          'sleep 1; done; cat /tmp/migration-frps.log; exit 1')
+    check(console, results, 'Prepare saved configuration on disposable disk',
+          'uci revert lucky; uci revert openlist; '
+          'uci set network.lan.ipaddr=192.168.76.1 && uci set network.globals.ula_prefix=fd76:11:22::/48 && '
+          'uci set system.@system[0].hostname=Preserved && uci set luci.main.mediaurlbase=/luci-static/bootstrap && '
+          'uci commit && cp /rom/etc/uci-defaults/30_luci-theme-argon /etc/uci-defaults/ && sync')
+    console.sendline('reboot')
+    boot(console)
+    check(console, results, 'Preserved LAN, hostname, theme and IPv6 ULA after reboot',
+          'test "$(uci get network.lan.ipaddr)" = 192.168.76.1 && '
+          'test "$(uci get network.globals.ula_prefix)" = fd76:11:22::/48 && '
+          'test "$(uci get system.@system[0].hostname)" = Preserved && '
+          'test "$(uci get luci.main.mediaurlbase)" = /luci-static/bootstrap')
+
+
+def main():
+    output = Path(sys.argv[1]).resolve()
+    image, = output.glob('*squashfs-combined-efi.qcow2')
+    ovmf = Path(sys.argv[2]) if len(sys.argv) > 2 else Path('/usr/share/OVMF')
+    code = ovmf / 'OVMF_CODE_4M.fd'
+    vars_image = ovmf / 'OVMF_VARS_4M.fd'
+    if not code.exists():
+        code, vars_image = ovmf / 'OVMF_CODE.fd', ovmf / 'OVMF_VARS.fd'
+    fail_unless(code.is_file() and vars_image.is_file(), 'UEFI firmware files are unavailable')
+    results = {}
+    with tempfile.TemporaryDirectory(prefix='immortalwrt-qemu-') as temp:
+        disk = Path(temp) / 'guest.qcow2'
+        variables = Path(temp) / 'vars.fd'
+        run('qemu-img', 'create', '-f', 'qcow2', '-F', 'qcow2', '-b', image, disk, '2G')
+        shutil.copyfile(vars_image, variables)
+        arguments = ['-machine', 'q35,accel=tcg', '-cpu', 'max', '-smp', '4', '-m', '2048',
+                     '-display', 'none', '-monitor', 'none', '-serial', 'stdio',
+                     '-drive', f'if=pflash,format=raw,readonly=on,file={code}',
+                     '-drive', f'if=pflash,format=raw,file={variables}',
+                     '-drive', f'if=none,id=disk,format=qcow2,file={disk}',
+                     '-device', 'virtio-blk-pci,drive=disk,bootindex=1',
+                     '-netdev', 'user,id=lan,restrict=on', '-device', 'virtio-net-pci,netdev=lan',
+                     '-netdev', 'user,id=wan,restrict=on', '-device', 'igb,netdev=wan']
+        with (output / 'qemu-serial.log').open('w') as serial:
+            console = pexpect.spawn('qemu-system-x86_64', arguments, encoding='utf-8', codec_errors='replace')
+            console.logfile_read = serial
+            try:
+                smoke(console, results)
+            except (pexpect.EOF, pexpect.TIMEOUT) as error:
+                results['Console'] = f'fail ({type(error).__name__})'
+                print(f'QEMU console ended or timed out after {len(results) - 1} checks', flush=True)
+            finally:
+                console.close(force=True)
+    (output / 'qemu-results.json').write_text(json.dumps({
+        'checks': results,
+        'outside_test_scope': ['ISP PPPoE authentication and delegated prefix', 'physical I210 passthrough',
+                               'real subscriptions and service data', 'old-image sysupgrade'],
+    }, indent=2) + '\n')
+    fail_unless(results and all(status == 'pass' for status in results.values()), 'QEMU smoke test failed')
+
+
+if __name__ == '__main__':
+    main()

@@ -43,6 +43,11 @@ jobs:
           if [[ "$TEST_LUCKY_SDK" == true ]]; then options+=(--force-sdk lucky); fi
           python3 -u imagebuilder/build.py "$WORK" "$OUTPUT" "${options[@]}" 2>&1 | tee "$OUTPUT/build.log"
 
+      - name: Boot and test the image in isolated UEFI QEMU
+        run: |
+          set -o pipefail
+          python3 -u imagebuilder/qemu-smoke.py "$OUTPUT" 2>&1 | tee "$OUTPUT/qemu-test.log"
+
       - name: Package checksums
         working-directory: firmware-output
         run: sha256sum -- * > SHA256SUMS.tmp && mv SHA256SUMS.tmp SHA256SUMS
