@@ -78,6 +78,8 @@ for plugin in "$@"; do
             sed -i '\|$(CURDIR)/files/data.db|d' package/migration/openlist/Makefile
             sed -i "s/option tls_insecure_skip_verify '1'/option tls_insecure_skip_verify '0'/" \
                 package/migration/openlist/files/openlist.config
+            sed -i 's/config_get tls_insecure_skip_verify $1 tls_insecure_skip_verify 1/config_get tls_insecure_skip_verify $1 tls_insecure_skip_verify 0/' \
+                package/migration/openlist/files/openlist.init
             selected+=(openlist luci-app-openlist luci-i18n-openlist-zh-cn)
             recipes+=(openlist luci-app-openlist)
             ;;

@@ -278,7 +278,10 @@ def configure_image(work, ib):
     generation = replace_once(source.read_text(), '192.168.1.1', '192.168.11.1')
     generation = replace_once(generation, "hostname='ImmortalWrt'", "hostname='OpenWrt'")
     generation = replace_once(generation, 'if [ ! -s /etc/config/network ]; then\n',
-                              'if [ ! -s /etc/config/network ]; then\n\ttouch /tmp/immortalwrt-fresh-network\n')
+                              'if [ ! -s /etc/config/network ]; then\n'
+                              '\tif [ ! -e /overlay/upper/etc/config/luci ] && [ ! -e /sysupgrade.tgz ] &&\n'
+                              '\t   [ ! -e /tmp/sysupgrade.tar ]; then\n'
+                              '\t\ttouch /tmp/immortalwrt-fresh-network\n\tfi\n')
     startup = overlay / 'bin/config_generate'
     startup.write_text(generation)
     startup.chmod(0o755)

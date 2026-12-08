@@ -109,8 +109,8 @@ def main():
                      '-drive', f'if=pflash,format=raw,file={variables}',
                      '-drive', f'if=none,id=disk,format=qcow2,file={disk}',
                      '-device', 'virtio-blk-pci,drive=disk,bootindex=1',
-                     '-netdev', 'user,id=lan,restrict=on', '-device', 'virtio-net-pci,netdev=lan',
-                     '-netdev', 'user,id=wan,restrict=on', '-device', 'igb,netdev=wan']
+                     '-netdev', 'user,id=lan,restrict=on', '-device', 'virtio-net-pci,netdev=lan,romfile=',
+                     '-netdev', 'user,id=wan,restrict=on', '-device', 'igb,netdev=wan,romfile=']
         with (output / 'qemu-serial.log').open('w') as serial:
             console = pexpect.spawn('qemu-system-x86_64', arguments, encoding='utf-8', codec_errors='replace')
             console.logfile_read = serial
