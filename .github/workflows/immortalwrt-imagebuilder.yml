@@ -20,6 +20,42 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Check Runner Performance
+        shell: bash
+        run: |
+          echo "========== GitHub Actions Runner =========="
+          echo "Runner: $RUNNER_NAME"
+          echo "OS: $(lsb_release -ds)"
+          echo "Architecture: $(uname -m)"
+
+          echo ""
+          echo "================ CPU ======================"
+          echo "CPU model: $(lscpu | awk -F: '/Model name:/ {gsub(/^[ \t]+/, "", $2); print $2; exit}')"
+          echo "Logical CPUs: $(nproc)"
+          lscpu | grep -E '^(Socket|Core\(s\) per socket|Thread\(s\) per core):' || true
+
+          echo ""
+          echo "=============== Memory ===================="
+          free -h
+
+          echo ""
+          echo "================ Disk ====================="
+          df -hT
+          echo ""
+          lsblk -o NAME,SIZE,TYPE,MOUNTPOINTS
+
+          {
+            echo "## Runner Hardware"
+            echo ""
+            echo "| Resource | Value |"
+            echo "|---|---|"
+            echo "| OS | $(lsb_release -ds) |"
+            echo "| CPU | $(lscpu | awk -F: '/Model name:/ {gsub(/^[ \t]+/, "", $2); print $2; exit}') |"
+            echo "| Logical CPUs | $(nproc) |"
+            echo "| Memory | $(free -h | awk '/^Mem:/ {print $2}') |"
+            echo "| Workspace free disk | $(df -h "$GITHUB_WORKSPACE" | awk 'NR==2 {print $4}') |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Install dependencies
         run: |
           sudo apt-get update
