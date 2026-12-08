@@ -5,9 +5,22 @@ umask 022
 sdk=$1
 incoming=$2
 output=$3
-shift 3
+export MIGRATION_APK_KEY=$4
+shift 4
 cd "$sdk"
 mkdir -p "$output" package/migration
+# Sign each SDK package as it is created, using the ImageBuilder's local key.
+python3 - <<'PYSDK'
+from pathlib import Path
+path = Path('include/package-pack.mk')
+content = path.read_text()
+original = '/bin/apk mkpkg '
+signed = '/bin/apk mkpkg --sign-key "$(MIGRATION_APK_KEY)" '
+if signed not in content:
+    if content.count(original) != 1:
+        raise SystemExit('Unexpected APK packaging recipe')
+    path.write_text(content.replace(original, signed))
+PYSDK
 
 # Only package recipes used by the adapters are installed. The SDK feed refs
 # are checked against the release metadata before invoking this script.

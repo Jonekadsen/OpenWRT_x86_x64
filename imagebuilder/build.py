@@ -152,7 +152,8 @@ def install_plugins(work, ib, apk, output, force_sdk):
         if 'lucky' in sdk_groups:
             url, digest = lucky['binary']
             download(url, incoming / Path(url).name, digest)
-        run('bash', HERE / 'sdk-build.sh', sdk, incoming, work / 'sdk-apks', *sorted(sdk_groups))
+        run('bash', HERE / 'sdk-build.sh', sdk, incoming, work / 'sdk-apks',
+            keys / 'local-private-key.pem', *sorted(sdk_groups))
         sdk_keys = work / 'sdk-keys'
         sdk_keys.mkdir(exist_ok=True)
         sdk_public = sdk_keys / 'migration-sdk.pem'
@@ -166,7 +167,6 @@ def install_plugins(work, ib, apk, output, force_sdk):
         for package in sorted((work / 'sdk-apks').glob('*.apk')):
             name = apk_metadata(apk, keys, package)[0]['name']
             group, minimum = allowed[name]
-            run(apk, 'adbsign', '--sign', keys / 'local-private-key.pem', package)
             signed.append(add_apk(apk, sdk_keys, package, name, minimum, ib / 'packages',
                                   f'SDK {RELEASE["version"]}, {PLUGINS[group]["source"][0]}'))
     installed = {package['name'] for package in signed}
