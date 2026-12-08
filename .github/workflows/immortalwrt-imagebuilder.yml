@@ -1,0 +1,102 @@
+name: ImmortalWrt Official ImageBuilder
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  VERSION: "25.12.2"
+  ROOTFS_SIZE: "1024"
+  PROFILE: "generic"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential gawk gettext \
+            libncurses-dev libssl-dev \
+            python3 python3-setuptools \
+            rsync unzip zlib1g-dev \
+            file wget curl zstd xz-utils \
+            jq qemu-utils
+
+      - name: Download official ImageBuilder
+        run: |
+          BASE="https://downloads.immortalwrt.org/releases/${VERSION}/targets/x86/64"
+          ARCHIVE="immortalwrt-imagebuilder-${VERSION}-x86-64.Linux-x86_64.tar.zst"
+
+          curl -fL --retry 3 "$BASE/$ARCHIVE" -o "$ARCHIVE"
+          curl -fL --retry 3 "$BASE/sha256sums" -o sha256sums
+
+          grep -F "$ARCHIVE" sha256sums > imagebuilder.sha256
+          sha256sum -c imagebuilder.sha256
+
+          mkdir -p imagebuilder-work
+          tar --zstd -xf "$ARCHIVE" \
+            -C imagebuilder-work --strip-components=1
+
+      - name: Prepare package list
+        run: |
+          jq -er '.packages_versions | keys | join(" ")' \
+            imagebuilder/owut-build.json > packages.txt
+
+          test -s packages.txt
+
+          echo "Requested package count:"
+          wc -w packages.txt
+          cat packages.txt
+
+      - name: Display ImageBuilder information
+        working-directory: imagebuilder-work
+        run: make info
+
+      - name: Build firmware
+        working-directory: imagebuilder-work
+        run: |
+          set -o pipefail
+
+          make image \
+            PROFILE="$PROFILE" \
+            PACKAGES="$(cat ../packages.txt)" \
+            ROOTFS_PARTSIZE="$ROOTFS_SIZE" \
+            2>&1 | tee ../build.log
+
+      - name: Inspect generated firmware
+        run: |
+          ls -lh imagebuilder-work/bin/targets/x86/64/
+          test -n "$(find imagebuilder-work/bin/targets/x86/64 \
+            -name '*squashfs-combined-efi.img.gz' -print -quit)"
+
+      - name: Upload firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: immortalwrt-${{ env.VERSION }}-x86-64-rootfs-${{ env.ROOTFS_SIZE }}
+          path: |
+            imagebuilder-work/bin/targets/x86/64/*squashfs-combined-efi*
+            imagebuilder-work/bin/targets/x86/64/*.manifest
+            imagebuilder-work/bin/targets/x86/64/sha256sums
+            packages.txt
+            build.log
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload build logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failed-build-logs
+          path: |
+            build.log
+            packages.txt
+          if-no-files-found: ignore
