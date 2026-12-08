@@ -8,7 +8,6 @@ output=$3
 export MIGRATION_APK_KEY=$4
 shift 4
 cd "$sdk"
-export PATH="$sdk/staging_dir/host/bin:$PATH"
 mkdir -p "$output" package/migration
 # Sign each SDK package as it is created, using the ImageBuilder's local key.
 python3 - <<'PYSDK'
@@ -73,6 +72,8 @@ for plugin in "$@"; do
             tar -xzf "$incoming/go-openlist.tar.gz" -C "$go_host" --strip-components=1
             ln -sfn ../lib/go-1.26/bin/go "$sdk/staging_dir/hostpkg/bin/go"
             cp -a "$source_dir/openlist" "$source_dir/luci-app-openlist" package/migration/
+            sed -i '/^GO_PKG:=/a GO_PKG_BUILD_PKG:=$(GO_PKG)/v4\nGO_PKG_INSTALL_ALL:=1' \
+                package/migration/openlist/Makefile
             # Initialize a fresh database at service start and retain restored data.
             sed -i '\|$(CURDIR)/files/data.db|d' package/migration/openlist/Makefile
             sed -i "s/option tls_insecure_skip_verify '1'/option tls_insecure_skip_verify '0'/" \
@@ -90,6 +91,8 @@ for name in "${selected[@]}"; do
 done
 printf '%s\n' CONFIG_PACKAGE_firewall4=m >> .config
 make defconfig
+export PATH="$sdk/staging_dir/host/bin:$PATH"
+export GOFLAGS=-buildvcs=false
 grep -qx CONFIG_USE_APK=y .config
 for name in "${selected[@]}"; do
     if ! grep -Eq "^CONFIG_PACKAGE_${name}=[my]$" .config; then

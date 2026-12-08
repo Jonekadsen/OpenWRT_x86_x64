@@ -16,7 +16,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
-      WORK: ${{ github.workspace }}/.imagebuilder-work
       OUTPUT: ${{ github.workspace }}/firmware-output
     steps:
       - uses: actions/checkout@v4
@@ -41,7 +40,7 @@ jobs:
           mkdir -p "$OUTPUT"
           options=()
           if [[ "$TEST_LUCKY_SDK" == true ]]; then options+=(--force-sdk lucky); fi
-          python3 -u imagebuilder/build.py "$WORK" "$OUTPUT" "${options[@]}" 2>&1 | tee "$OUTPUT/build.log"
+          python3 -u imagebuilder/build.py "$RUNNER_TEMP/immortalwrt" "$OUTPUT" "${options[@]}" 2>&1 | tee "$OUTPUT/build.log"
 
       - name: Boot and test the image in isolated UEFI QEMU
         run: |

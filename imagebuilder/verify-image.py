@@ -2,6 +2,7 @@
 import functools
 import json
 import shutil
+import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -104,6 +105,17 @@ def main():
     disk = ib.parent / 'disk.raw'
     with disk.open('wb') as target:
         subprocess.run(['gzip', '-dc', raw], stdout=target, check=True)
+    with disk.open('rb') as stream:
+        stream.seek(512)
+        header = stream.read(92)
+        fail_unless(header[:8] == b'EFI PART', 'Raw image is missing its GPT header')
+        entries, count, entry_size = struct.unpack_from('<QII', header, 72)
+        fail_unless(count >= 2 and entry_size >= 48, 'GPT has no root partition')
+        stream.seek(entries * 512 + entry_size + 32)
+        first, last = struct.unpack('<QQ', stream.read(16))
+        rootfs_bytes = (last - first + 1) * 512
+    fail_unless(rootfs_bytes == RELEASE['rootfs_mib'] * 1024**2,
+                f'Unexpected root partition size: {rootfs_bytes} bytes')
     run('qemu-img', 'convert', '-f', 'raw', '-O', 'qcow2', disk, qcow)
     disk.unlink()
     run('qemu-img', 'check', '-f', 'qcow2', qcow)
@@ -119,7 +131,7 @@ def main():
     info = {
         'release': RELEASE['version'], 'revision': RELEASE['revision'], 'target': RELEASE['target'],
         'profile': RELEASE['profile'], 'filesystem': RELEASE['filesystem'], 'boot': 'UEFI',
-        'kernel_abi': RELEASE['kernel'], 'rootfs_mib': RELEASE['rootfs_mib'],
+        'kernel_abi': RELEASE['kernel'], 'rootfs_mib': RELEASE['rootfs_mib'], 'rootfs_bytes': rootfs_bytes,
         'raw_image': raw.name, 'qemu_image': qcow.name, 'virtual_bytes': image_info['virtual-size'],
         'package_count': delta['image_count'], 'commit': run('git', 'rev-parse', 'HEAD', cwd=HERE, capture=True).strip(),
     }
