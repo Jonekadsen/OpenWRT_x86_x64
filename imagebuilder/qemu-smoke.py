@@ -104,7 +104,7 @@ def main():
         run('qemu-img', 'create', '-f', 'qcow2', '-F', 'qcow2', '-b', image, disk, '2G')
         shutil.copyfile(vars_image, variables)
         arguments = ['-machine', 'q35,accel=tcg', '-cpu', 'max', '-smp', '4', '-m', '2048',
-                     '-display', 'none', '-monitor', 'none', '-serial', 'stdio',
+                     '-display', 'none', '-vga', 'none', '-monitor', 'none', '-serial', 'stdio',
                      '-drive', f'if=pflash,format=raw,readonly=on,file={code}',
                      '-drive', f'if=pflash,format=raw,file={variables}',
                      '-drive', f'if=none,id=disk,format=qcow2,file={disk}',

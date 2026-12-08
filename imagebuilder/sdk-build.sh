@@ -74,6 +74,7 @@ for plugin in "$@"; do
             cp -a "$source_dir/openlist" "$source_dir/luci-app-openlist" package/migration/
             sed -i '/^GO_PKG:=/a GO_PKG_BUILD_PKG:=$(GO_PKG)/v4\nGO_PKG_INSTALL_ALL:=1' \
                 package/migration/openlist/Makefile
+            sed -i '\|/golang-package.mk$|a GO_MOD_ARGS += -buildvcs=false' package/migration/openlist/Makefile
             # Initialize a fresh database at service start and retain restored data.
             sed -i '\|$(CURDIR)/files/data.db|d' package/migration/openlist/Makefile
             sed -i "s/option tls_insecure_skip_verify '1'/option tls_insecure_skip_verify '0'/" \
@@ -94,7 +95,6 @@ done
 printf '%s\n' CONFIG_PACKAGE_firewall4=m >> .config
 make defconfig
 export PATH="$sdk/staging_dir/host/bin:$PATH"
-export GOFLAGS=-buildvcs=false
 grep -qx CONFIG_USE_APK=y .config
 for name in "${selected[@]}"; do
     if ! grep -Eq "^CONFIG_PACKAGE_${name}=[my]$" .config; then
