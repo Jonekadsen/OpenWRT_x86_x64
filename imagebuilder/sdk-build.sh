@@ -22,8 +22,8 @@ if signed not in content:
     path.write_text(content.replace(original, signed))
 PYSDK
 
-# Only package recipes used by the adapters are installed. The SDK feed refs
-# are checked against the release metadata before invoking this script.
+# The SDK feed refs are checked against the release metadata before use.
+# Feed installation makes runtime dependency metadata available to the SDK.
 ./scripts/feeds update base packages luci
 ./scripts/feeds install luci-base luci-compat dnsmasq-full curl ca-bundle ip-full ruby-yaml kmod-tun unzip
 
@@ -74,7 +74,9 @@ for plugin in "$@"; do
             cp -a "$source_dir/openlist" "$source_dir/luci-app-openlist" package/migration/
             sed -i '/^GO_PKG:=/a GO_PKG_BUILD_PKG:=$(GO_PKG)/v4\nGO_PKG_INSTALL_ALL:=1' \
                 package/migration/openlist/Makefile
-            sed -i '\|/golang-package.mk$|a GO_MOD_ARGS += -buildvcs=false' package/migration/openlist/Makefile
+            sed -i -e '\|/golang-package.mk$|a GO_MOD_ARGS += -buildvcs=false' \
+                -e 's/DEPENDS:=$(GO_ARCH_DEPENDS) +ca-bundle/DEPENDS:=$(GO_ARCH_DEPENDS) +ca-bundle +libgcc/' \
+                package/migration/openlist/Makefile
             # Initialize a fresh database at service start and retain restored data.
             sed -i '\|$(CURDIR)/files/data.db|d' package/migration/openlist/Makefile
             sed -i "s/option tls_insecure_skip_verify '1'/option tls_insecure_skip_verify '0'/" \
@@ -106,6 +108,10 @@ done
 
 jobs=$(nproc)
 (( jobs <= 4 )) || jobs=4
+if [[ " ${recipes[*]} " == *" openlist "* ]]; then
+    # Stage the SDK toolchain's musl and libgcc dependency metadata for ELF checks.
+    make -C "$sdk/package/feeds/base/toolchain" TOPDIR="$sdk" SDK=1 compile -j"$jobs" V=s
+fi
 for name in "${recipes[@]}"; do
     # Target runtime dependencies come from the signed distribution indexes.
     # Build the selected recipe with the SDK cross toolchain and preserve its
