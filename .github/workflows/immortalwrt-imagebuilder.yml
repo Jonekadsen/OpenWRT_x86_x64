@@ -33,6 +33,7 @@ jobs:
           command -v mkisofs
 
       - name: Build and verify firmware
+        id: firmware
         env:
           TEST_LUCKY_SDK: ${{ inputs.test_lucky_sdk }}
         run: |
@@ -48,10 +49,12 @@ jobs:
           python3 -u imagebuilder/qemu-smoke.py "$OUTPUT" 2>&1 | tee "$OUTPUT/qemu-test.log"
 
       - name: Package checksums
+        if: always() && steps.firmware.outcome == 'success'
         working-directory: firmware-output
         run: sha256sum -- * > SHA256SUMS.tmp && mv SHA256SUMS.tmp SHA256SUMS
 
       - name: Upload firmware and migration report
+        if: always() && steps.firmware.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: immortalwrt-25.12.2-x86-64-rootfs-1024

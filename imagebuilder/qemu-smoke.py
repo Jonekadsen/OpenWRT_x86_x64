@@ -19,7 +19,7 @@ def boot(console):
 
 def check(console, results, label, command):
     console.sendline(f'( {command} ); printf \'\\n__QEMU_%s__\\n\' "$?"')
-    console.expect(r'\r?\n__QEMU_(\d+)__\r?\n', timeout=75)
+    console.expect(r'\r*\n__QEMU_(\d+)__\r*\n', timeout=75)
     code = int(console.match.group(1))
     results[label] = 'pass' if code == 0 else f'fail ({code})'
     print(f'{label} {results[label]}', flush=True)
