@@ -1,0 +1,29 @@
+{
+  "version": "25.12.2",
+  "revision": "r38135-0c4cd0f9920a",
+  "target": "x86/64",
+  "architecture": "x86_64",
+  "profile": "generic",
+  "filesystem": "squashfs",
+  "rootfs_mib": 1024,
+  "kernel": "6.12.103~0413601b1c3f0490e17f340fe09229ea-r1",
+  "kernel_feed": "6.12.103-1-0413601b1c3f0490e17f340fe09229ea",
+  "base_url": "https://downloads.immortalwrt.org/releases/25.12.2",
+  "imagebuilder": ["immortalwrt-imagebuilder-25.12.2-x86-64.Linux-x86_64.tar.zst", "b9b290f5ef60a22bccd5bdca9c1e7523b8fc84e60462afbf550e20db94acf2c6"],
+  "sdk": ["immortalwrt-sdk-25.12.2-x86-64_gcc-14.3.0_musl.Linux-x86_64.tar.zst", "4d4631f134c2f27215a91aa7ef5bf9a01ea96c2450d3b8a5c38048c32462ac60"],
+  "release_metadata": {
+    "feeds.buildinfo": "d67911f43cd8b2f22453c4af26f651e02ecd0f01dae6ecd98f2bc98920149a2f",
+    "profiles.json": "442bbfbfb96cca8ddedd259f8b68b475f81415da14f368c392e2800e0ff2d914",
+    "version.buildinfo": "2803fdd1bb171425b171068dc901dbd832b03d3ae26dd7e2499711bce0833b00"
+  },
+  "repositories": {
+    "targets/x86/64/packages": "0c614677556de62e9048104c5b8af80d26dbf56bb5757a1bbb6b36b418b2076f",
+    "packages/x86_64/base": "dc3b95d9525677863404f9bbecf0f967f514db728a9e0ad0cffcf8296fc9cf52",
+    "targets/x86/64/kmods/6.12.103-1-0413601b1c3f0490e17f340fe09229ea": "fdf15e76179c2077cd77ef9a2e84210f37c9773144e4f2b7c07db25e9810c127",
+    "packages/x86_64/luci": "42954cb4ccddd62845fcebde30fd4cd509550bd63fb4dba7286b2c49d701a00f",
+    "packages/x86_64/packages": "e06121acb3131ece39651e095b08aca2253f5d23123d3c4050152c7c07f97f48",
+    "packages/x86_64/routing": "ccda9a502ba6ab1204cd176abfb92270988e96605488b3c9c870266df3da36a7",
+    "packages/x86_64/telephony": "e4d8f63475c1c2f21081c04935c3229ca223d7b20b97db5867cf883dbbe27643"
+  },
+  "sdk_base_feed": "4fc16f2985a358bd43bb522e43f05395fcbd6ed5"
+}
