@@ -83,6 +83,7 @@ jobs:
             rsync unzip zlib1g-dev \
             file wget curl zstd xz-utils \
             jq qemu-utils genisoimage
+          command -v mkisofs
 
       - name: Download official ImageBuilder
         run: |
@@ -152,4 +153,5 @@ jobs:
           path: |
             build.log
             packages.txt
+            imagebuilder-work/bin/targets/x86/64/*.manifest
           if-no-files-found: ignore
