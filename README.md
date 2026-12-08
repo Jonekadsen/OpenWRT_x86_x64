@@ -1,12 +1,11 @@
-# x86-x64 每天自动更新插件和内核版本。<img src="https://img.shields.io/github/downloads/DHDAXCW/OpenWRT_x86_x64/total.svg?style=for-the-badge&color=32C955"/>
-### 机场推荐 [ENET--IEPL内网专线接入](https://www.easyenable.com/#/register?code=CNC7La7m)
+# x86-x64 每天自动更新插件和内核版本。<img src="https://img.shields.io/github/downloads/Jonekadsen/OpenWRT_x86_x64/total.svg?style=for-the-badge&color=32C955"/>
 ## 👉使用本固件前，请严格遵守国家互联网使用相关法律规定,不要违反国家法律规定！👈
 ## 本固件在任何组织和个人不得用于任何商业盈利用途。
 
 ### 默认编译  
 - 用户名：root 密码：password  管理IP：192.168.11.1
-- 固件下载地址：https://github.com/DHDAXCW/OpenWRT_x86_x64/releases
-- 电报群：https://t.me/armopenwrt
+- 固件下载地址：https://github.com/Jonekadsen/OpenWRT_x86_x64/releases
+- 
 ### 固件特色
 1. 集成 iStore 应用商店，可根据自己需求自由安装所需插件
 2. 集成应用过滤插件，支持游戏、视频、聊天、下载等 APP 过滤
