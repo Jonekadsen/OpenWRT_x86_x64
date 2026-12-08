@@ -20,40 +20,57 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check Runner Performance
+      - name: 检测服务器硬件配置
         shell: bash
         run: |
-          echo "========== GitHub Actions Runner =========="
-          echo "Runner: $RUNNER_NAME"
-          echo "OS: $(lsb_release -ds)"
-          echo "Architecture: $(uname -m)"
+          export LC_ALL=C
 
-          echo ""
-          echo "================ CPU ======================"
-          echo "CPU model: $(lscpu | awk -F: '/Model name:/ {gsub(/^[ \t]+/, "", $2); print $2; exit}')"
-          echo "Logical CPUs: $(nproc)"
-          lscpu | grep -E '^(Socket|Core\(s\) per socket|Thread\(s\) per core):' || true
+          CPU_MODEL=$(lscpu | awk -F: '/Model name:/ {gsub(/^[ \t]+/, "", $2); print $2; exit}')
+          CPU_CORES=$(nproc)
 
-          echo ""
-          echo "=============== Memory ===================="
-          free -h
+          read -r MEM_TOTAL MEM_USED MEM_FREE MEM_AVAILABLE <<< "$(free -h | awk '/^Mem:/ {print $2,$3,$4,$7}')"
 
-          echo ""
-          echo "================ Disk ====================="
-          df -hT
-          echo ""
-          lsblk -o NAME,SIZE,TYPE,MOUNTPOINTS
+          read -r DISK_TOTAL DISK_USED DISK_FREE DISK_PERCENT <<< "$(df -h "$GITHUB_WORKSPACE" | awk 'NR==2 {print $2,$3,$4,$5}')"
 
           {
-            echo "## Runner Hardware"
+            echo "================ GitHub Actions 服务器配置 ================"
+            echo "服务器名称：$RUNNER_NAME"
+            echo "操作系统：$(lsb_release -ds)"
+            echo "系统架构：$(uname -m)"
+
             echo ""
-            echo "| Resource | Value |"
+            echo "====================== CPU 信息 ======================"
+            echo "CPU 型号：$CPU_MODEL"
+            echo "逻辑核心数：$CPU_CORES"
+
+            echo ""
+            echo "====================== 内存信息 ======================"
+            echo "内存总容量：$MEM_TOTAL"
+            echo "已使用内存：$MEM_USED"
+            echo "空闲内存：$MEM_FREE"
+            echo "实际可用内存：$MEM_AVAILABLE"
+
+            echo ""
+            echo "====================== 磁盘信息 ======================"
+            echo "磁盘总容量：$DISK_TOTAL"
+            echo "已使用空间：$DISK_USED"
+            echo "剩余可用空间：$DISK_FREE"
+            echo "磁盘使用率：$DISK_PERCENT"
+            echo "======================================================"
+          }
+
+          {
+            echo "## 服务器硬件配置"
+            echo "| 硬件项目 | 实际配置 |"
             echo "|---|---|"
-            echo "| OS | $(lsb_release -ds) |"
-            echo "| CPU | $(lscpu | awk -F: '/Model name:/ {gsub(/^[ \t]+/, "", $2); print $2; exit}') |"
-            echo "| Logical CPUs | $(nproc) |"
-            echo "| Memory | $(free -h | awk '/^Mem:/ {print $2}') |"
-            echo "| Workspace free disk | $(df -h "$GITHUB_WORKSPACE" | awk 'NR==2 {print $4}') |"
+            echo "| 操作系统 | $(lsb_release -ds) |"
+            echo "| CPU 型号 | $CPU_MODEL |"
+            echo "| 逻辑核心数 | $CPU_CORES |"
+            echo "| 内存总容量 | $MEM_TOTAL |"
+            echo "| 实际可用内存 | $MEM_AVAILABLE |"
+            echo "| 磁盘总容量 | $DISK_TOTAL |"
+            echo "| 磁盘剩余空间 | $DISK_FREE |"
+            echo "| 磁盘使用率 | $DISK_PERCENT |"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install dependencies
