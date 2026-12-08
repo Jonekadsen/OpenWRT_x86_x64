@@ -95,6 +95,7 @@ done
 printf '%s\n' CONFIG_PACKAGE_firewall4=m >> .config
 make defconfig
 export PATH="$sdk/staging_dir/host/bin:$PATH"
+export HOST_OS=$(uname -s) HOST_ARCH=$(uname -m)
 grep -qx CONFIG_USE_APK=y .config
 for name in "${selected[@]}"; do
     if ! grep -Eq "^CONFIG_PACKAGE_${name}=[my]$" .config; then

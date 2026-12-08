@@ -52,7 +52,8 @@ def smoke(console, results):
           'ls /usr/lib/pppd/*/*pppoe*.so >/dev/null && '
           'nft list table inet fw4 >/dev/null && ip tuntap add dev smktun mode tun && ip link del smktun')
     check(console, results, 'LuCI HTTP',
-          'wget -q -T 10 -O /dev/null http://127.0.0.1/cgi-bin/luci/')
+          'for n in $(seq 1 15); do curl -fsS -m 2 -o /dev/null http://127.0.0.1/cgi-bin/luci/ && exit 0; '
+          'sleep 1; done; exit 1')
     mihomo = '/etc/openclash/core/clash_meta'
     config = file_command('/tmp/migration-clash.yaml', 'mixed-port: 17890', 'mode: rule',
                           'external-controller: 127.0.0.1:19090', 'rules: ["MATCH,DIRECT"]')
