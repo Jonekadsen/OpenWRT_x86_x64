@@ -11,6 +11,10 @@ on:
         description: Recheck the firmware artifact from a completed run on this branch
         type: string
         required: false
+      test_reference_upgrade:
+        description: Upgrade a disposable QEMU copy of the original public release
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -84,6 +88,12 @@ jobs:
         run: |
           set -o pipefail
           python3 -u imagebuilder/qemu-smoke.py "$OUTPUT" 2>&1 | tee "$OUTPUT/qemu-test.log"
+
+      - name: Test sysupgrade of a disposable copy of the original release
+        if: inputs.test_reference_upgrade
+        run: |
+          set -o pipefail
+          python3 -u imagebuilder/reference-upgrade.py "$OUTPUT" 2>&1 | tee "$OUTPUT/reference-upgrade.log"
 
       - name: Package checksums
         if: always() && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success')

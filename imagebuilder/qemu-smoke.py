@@ -93,10 +93,7 @@ def smoke(console, results):
           'test "$(uci get luci.main.mediaurlbase)" = /luci-static/bootstrap')
 
 
-def main():
-    output = Path(sys.argv[1]).resolve()
-    image, = output.glob('*squashfs-combined-efi.qcow2')
-    ovmf = Path(sys.argv[2]) if len(sys.argv) > 2 else Path('/usr/share/OVMF')
+def run_guest(image, serial_log, ovmf, exercise, payload=None):
     code = ovmf / 'OVMF_CODE_4M.fd'
     vars_image = ovmf / 'OVMF_VARS_4M.fd'
     if not code.exists():
@@ -116,16 +113,31 @@ def main():
                      '-device', 'virtio-blk-pci,drive=disk,bootindex=1',
                      '-netdev', 'user,id=lan,restrict=on', '-device', 'virtio-net-pci,netdev=lan,romfile=',
                      '-netdev', 'user,id=wan,restrict=on', '-device', 'igb,netdev=wan,romfile=']
-        with (output / 'qemu-serial.log').open('w') as serial:
+        if payload is not None:
+            source = Path(temp) / 'upgrade.raw'
+            shutil.copyfile(payload, source)
+            with source.open('ab') as stream:
+                stream.truncate((payload.stat().st_size + 511) // 512 * 512)
+            arguments += ['-drive', f'if=none,id=upgrade,format=raw,readonly=on,file={source}',
+                          '-device', 'virtio-blk-pci,drive=upgrade']
+        with serial_log.open('w') as serial:
             console = pexpect.spawn('qemu-system-x86_64', arguments, encoding='utf-8', codec_errors='replace')
             console.logfile_read = serial
             try:
-                smoke(console, results)
+                exercise(console, results)
             except (pexpect.EOF, pexpect.TIMEOUT) as error:
                 results['Console'] = f'fail ({type(error).__name__})'
                 print(f'QEMU console ended or timed out after {len(results) - 1} checks', flush=True)
             finally:
                 console.close(force=True)
+    return results
+
+
+def main():
+    output = Path(sys.argv[1]).resolve()
+    image, = output.glob('*squashfs-combined-efi.qcow2')
+    ovmf = Path(sys.argv[2]) if len(sys.argv) > 2 else Path('/usr/share/OVMF')
+    results = run_guest(image, output / 'qemu-serial.log', ovmf, smoke)
     (output / 'qemu-results.json').write_text(json.dumps({
         'checks': results,
         'outside_test_scope': ['ISP PPPoE authentication and delegated prefix', 'physical I210 passthrough',
