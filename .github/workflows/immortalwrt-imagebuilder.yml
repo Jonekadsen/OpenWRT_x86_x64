@@ -7,9 +7,14 @@ on:
         description: Build Lucky with the SDK to exercise the upstream APK fallback
         type: boolean
         default: false
+      retest_run_id:
+        description: Recheck the firmware artifact from a completed run on this branch
+        type: string
+        required: false
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   build:
@@ -32,7 +37,39 @@ jobs:
             qemu-system-x86 ovmf
           command -v mkisofs
 
+      - name: Verify the source run for the QEMU replay
+        if: inputs.retest_run_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: ${{ inputs.retest_run_id }}
+        run: |
+          [[ "$SOURCE_RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID" > "$RUNNER_TEMP/source-run.json"
+          jq -e --arg branch "$GITHUB_REF_NAME" --arg repo "$GITHUB_REPOSITORY" '
+            .status == "completed" and .head_branch == $branch and .head_repository.full_name == $repo and
+            .path == ".github/workflows/immortalwrt-imagebuilder.yml"
+          ' "$RUNNER_TEMP/source-run.json"
+
+      - name: Download the verified firmware for replay
+        if: inputs.retest_run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: immortalwrt-25.12.2-x86-64-rootfs-1024
+          run-id: ${{ inputs.retest_run_id }}
+          github-token: ${{ github.token }}
+          path: firmware-output
+
+      - name: Check the downloaded firmware checksums
+        if: inputs.retest_run_id != ''
+        id: replay
+        working-directory: firmware-output
+        run: |
+          sha256sum -c SHA256SUMS
+          jq -e --slurpfile source "$RUNNER_TEMP/source-run.json" '.commit == $source[0].head_sha' build-info.json
+          rm SHA256SUMS
+
       - name: Build and verify firmware
+        if: inputs.retest_run_id == ''
         id: firmware
         env:
           TEST_LUCKY_SDK: ${{ inputs.test_lucky_sdk }}
@@ -49,12 +86,12 @@ jobs:
           python3 -u imagebuilder/qemu-smoke.py "$OUTPUT" 2>&1 | tee "$OUTPUT/qemu-test.log"
 
       - name: Package checksums
-        if: always() && steps.firmware.outcome == 'success'
+        if: always() && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success')
         working-directory: firmware-output
         run: sha256sum -- * > SHA256SUMS.tmp && mv SHA256SUMS.tmp SHA256SUMS
 
       - name: Upload firmware and migration report
-        if: always() && steps.firmware.outcome == 'success'
+        if: always() && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success')
         uses: actions/upload-artifact@v4
         with:
           name: immortalwrt-25.12.2-x86-64-rootfs-1024

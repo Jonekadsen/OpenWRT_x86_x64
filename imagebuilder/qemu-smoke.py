@@ -51,9 +51,13 @@ def smoke(console, results):
           'test -c /dev/ppp && test -c /dev/net/tun && test -x /lib/netifd/ppp-up && '
           'ls /usr/lib/pppd/*/*pppoe*.so >/dev/null && '
           'nft list table inet fw4 >/dev/null && ip tuntap add dev smktun mode tun && ip link del smktun')
-    check(console, results, 'LuCI HTTP',
-          'for n in $(seq 1 15); do curl -fsS -m 2 -o /dev/null http://127.0.0.1/cgi-bin/luci/ && exit 0; '
-          'sleep 1; done; exit 1')
+    check(console, results, 'LuCI LAN login page and authentication challenge',
+          'for n in $(seq 1 15); do '
+          'status=$(curl --noproxy "*" -sS -m 2 -D /tmp/luci.headers -o /tmp/luci.html '
+          '-w "%{http_code}" http://192.168.11.1/cgi-bin/luci/); '
+          'test "$status" = 403 && grep -iq "^X-LuCI-Login-Required: yes" /tmp/luci.headers && '
+          'grep -q luci_username /tmp/luci.html && exit 0; sleep 1; done; '
+          'echo "LuCI returned HTTP $status"; exit 1')
     mihomo = '/etc/openclash/core/clash_meta'
     config = file_command('/tmp/migration-clash.yaml', 'mixed-port: 17890', 'mode: rule',
                           'external-controller: 127.0.0.1:19090', 'rules: ["MATCH,DIRECT"]')
