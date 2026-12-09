@@ -6,6 +6,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+import pexpect
+
 from build import RELEASE, checksum, download, fail_unless, run
 
 QEMU = importlib.import_module('qemu-smoke')
@@ -33,6 +35,10 @@ def upgrade(console, results, candidate, digest):
                'uci commit && sync')
     fail_unless(all(outcome == 'pass' for outcome in results.values()), 'Synthetic configuration could not be saved')
     console.sendline('sysupgrade /tmp/candidate.img.gz')
+    console.expect(pexpect.EOF, timeout=240)
+
+
+def check_upgraded_guest(console, results):
     QEMU.boot(console)
     kernel = RELEASE['kernel'].split('~', 1)[0]
     QEMU.check(console, results, 'Boot the upgraded SquashFS in UEFI',
@@ -64,9 +70,13 @@ def main():
         reference = work / 'original.qcow2'
         run('qemu-img', 'convert', '-f', 'raw', '-O', 'qcow2', raw, reference)
         raw.unlink()
+        disk = work / 'guest.qcow2'
         results = QEMU.run_guest(reference, output / 'reference-upgrade-serial.log', ovmf,
                                  lambda console, checks: upgrade(console, checks, candidate, digest),
-                                 payload=candidate)
+                                 disk=disk, payload=candidate, no_reboot=True)
+        if results and all(status == 'pass' for status in results.values()):
+            results.update(QEMU.run_guest(reference, output / 'reference-after-upgrade-serial.log', ovmf,
+                                          check_upgraded_guest, disk=disk))
     (output / 'reference-upgrade.json').write_text(json.dumps({
         'original_release_revision': ORIGINAL_REVISION,
         'target_sha256': digest,

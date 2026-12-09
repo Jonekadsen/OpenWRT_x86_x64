@@ -84,16 +84,20 @@ def smoke(console, results):
           'uci set network.lan.ipaddr=192.168.76.1 && uci set network.globals.ula_prefix=fd76:11:22::/48 && '
           'uci set system.@system[0].hostname=Preserved && uci set luci.main.mediaurlbase=/luci-static/bootstrap && '
           'uci commit && cp /rom/etc/uci-defaults/30_luci-theme-argon /etc/uci-defaults/ && sync')
-    console.sendline('reboot')
+    console.sendline('poweroff')
+    console.expect(pexpect.EOF, timeout=180)
+
+
+def check_preserved_config(console, results):
     boot(console)
-    check(console, results, 'Preserved LAN, hostname, theme and IPv6 ULA after reboot',
+    check(console, results, 'Preserved LAN, hostname, theme and IPv6 ULA after cold boot',
           'test "$(uci get network.lan.ipaddr)" = 192.168.76.1 && '
           'test "$(uci get network.globals.ula_prefix)" = fd76:11:22::/48 && '
           'test "$(uci get system.@system[0].hostname)" = Preserved && '
           'test "$(uci get luci.main.mediaurlbase)" = /luci-static/bootstrap')
 
 
-def run_guest(image, serial_log, ovmf, exercise, payload=None):
+def run_guest(image, serial_log, ovmf, exercise, *, disk=None, payload=None, no_reboot=False):
     code = ovmf / 'OVMF_CODE_4M.fd'
     vars_image = ovmf / 'OVMF_VARS_4M.fd'
     if not code.exists():
@@ -101,9 +105,10 @@ def run_guest(image, serial_log, ovmf, exercise, payload=None):
     fail_unless(code.is_file() and vars_image.is_file(), 'UEFI firmware files are unavailable')
     results = {}
     with tempfile.TemporaryDirectory(prefix='immortalwrt-qemu-') as temp:
-        disk = Path(temp) / 'guest.qcow2'
+        disk = disk or Path(temp) / 'guest.qcow2'
         variables = Path(temp) / 'vars.fd'
-        run('qemu-img', 'create', '-f', 'qcow2', '-F', 'qcow2', '-b', image, disk, '2G')
+        if not disk.exists():
+            run('qemu-img', 'create', '-f', 'qcow2', '-F', 'qcow2', '-b', image, disk, '2G')
         shutil.copyfile(vars_image, variables)
         arguments = ['-machine', 'q35,accel=tcg', '-cpu', 'max', '-smp', '4', '-m', '2048',
                      '-display', 'none', '-vga', 'none', '-monitor', 'none', '-serial', 'stdio',
@@ -113,6 +118,8 @@ def run_guest(image, serial_log, ovmf, exercise, payload=None):
                      '-device', 'virtio-blk-pci,drive=disk,bootindex=1',
                      '-netdev', 'user,id=lan,restrict=on', '-device', 'virtio-net-pci,netdev=lan,romfile=',
                      '-netdev', 'user,id=wan,restrict=on', '-device', 'igb,netdev=wan,romfile=']
+        if no_reboot:
+            arguments.append('-no-reboot')
         if payload is not None:
             source = Path(temp) / 'upgrade.raw'
             shutil.copyfile(payload, source)
@@ -137,7 +144,12 @@ def main():
     output = Path(sys.argv[1]).resolve()
     image, = output.glob('*squashfs-combined-efi.qcow2')
     ovmf = Path(sys.argv[2]) if len(sys.argv) > 2 else Path('/usr/share/OVMF')
-    results = run_guest(image, output / 'qemu-serial.log', ovmf, smoke)
+    with tempfile.TemporaryDirectory(prefix='immortalwrt-smoke-disk-') as temporary:
+        disk = Path(temporary) / 'guest.qcow2'
+        results = run_guest(image, output / 'qemu-serial.log', ovmf, smoke, disk=disk)
+        if 'Console' not in results and results.get('Prepare saved configuration on disposable disk') == 'pass':
+            results.update(run_guest(image, output / 'qemu-cold-boot-serial.log', ovmf,
+                                     check_preserved_config, disk=disk))
     (output / 'qemu-results.json').write_text(json.dumps({
         'checks': results,
         'outside_test_scope': ['ISP PPPoE authentication and delegated prefix', 'physical I210 passthrough',
