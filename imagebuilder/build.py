@@ -172,9 +172,9 @@ def install_plugins(work, ib, apk, output, force_sdk):
             group, minimum = allowed[name]
             signed.append(add_apk(apk, sdk_keys, package, name, minimum, ib / 'packages',
                                   f'SDK {RELEASE["version"]}, {PLUGINS[group]["source"][0]}'))
-    installed = {package['name'] for package in signed}
+    installed = {package['name']: package['version'] for package in signed}
     needed = {name for plugin in PLUGINS.values() for name in plugin['minimum']}
-    fail_unless(needed <= installed, f'Missing plugin packages: {sorted(needed - installed)}')
+    fail_unless(needed <= installed.keys(), f'Missing plugin packages: {sorted(needed - installed.keys())}')
     (output / 'plugins.json').write_text(json.dumps(signed, indent=2) + '\n')
     return installed
 
@@ -198,7 +198,7 @@ def resolve_packages(ib, output, profile, installed):
     additions = {name for name in requested if not name.startswith('-')}
     explicit = {name[1:] for name in requested if name.startswith('-')}
     implied = defaults - additions if request['diff_packages'] else set()
-    required = set(POLICY['required']) | installed
+    required = set(POLICY['required']) | installed.keys()
     # ASU drops defaults missing from the complete desired package set. owut exports
     # top-level packages, so retain the target defaults unless a replacement is reviewed.
     selected = additions | defaults | required | {'kernel'}
@@ -207,14 +207,15 @@ def resolve_packages(ib, output, profile, installed):
     fail_unless(not (negatives & required), f'Request removes required packages: {sorted(negatives & required)}')
     fail_unless(not (explicit & additions), f'Conflicting owut entries: {sorted(explicit & additions)}')
     positive = selected - negatives
-    (output / 'packages.txt').write_text(' '.join(sorted(positive) + [f'-{name}' for name in sorted(negatives)]) + '\n')
+    constraints = {f'{name}={installed[name]}' if name in installed else name for name in positive}
+    (output / 'packages.txt').write_text(' '.join(sorted(constraints) + [f'-{name}' for name in sorted(negatives)]) + '\n')
     (output / 'package-selection.json').write_text(json.dumps({
         'owut_diff_packages': request['diff_packages'], 'owut_versions': requested,
         'asu_implied_default_removals': sorted(implied), 'explicit_removals': sorted(explicit),
         'applied_removals': sorted(negatives), 'retained_defaults': sorted(implied - negatives),
-        'selected_packages': sorted(positive),
+        'selected_packages': sorted(positive), 'plugin_versions': installed,
     }, indent=2) + '\n')
-    return positive
+    return constraints
 
 
 def pin_repositories(work, ib, apk, selected, output):
@@ -264,6 +265,12 @@ def configure_image(work, ib):
     for setting in ('SIGNATURE_CHECK', 'USE_APK', 'KERNEL_IPV6', 'GRUB_EFI_IMAGES', 'ISO_IMAGES'):
         fail_unless(f'CONFIG_{setting}=y\n' in text, f'Missing required ImageBuilder option {setting}')
     config.write_text(text)
+    # Clear the upstream formatter's scratch version between package names.
+    # This keeps an explicit plugin pin from leaking to following default packages.
+    builder_makefile = ib / 'Makefile'
+    version_rule = '$(if $(findstring =,$(pkg)),$(eval pkg_ver:==$(lastword $(subst =, ,$(pkg)))))'
+    builder_makefile.write_text(replace_once(builder_makefile.read_text(), version_rule,
+                                            version_rule[:-1] + ',$(eval pkg_ver:=))'))
     makefile = ib / 'target/linux/x86/image/Makefile'
     old = '\t-$(CP) $(STAGING_DIR_ROOT)/boot/. $@.boot/boot/\n'
     new = '\tif [ -d $(STAGING_DIR_ROOT)/boot ]; then $(CP) $(STAGING_DIR_ROOT)/boot/. $@.boot/boot/; fi\n'
