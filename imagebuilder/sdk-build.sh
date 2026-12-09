@@ -25,7 +25,10 @@ PYSDK
 # The SDK feed refs are checked against the release metadata before use.
 # Feed installation makes runtime dependency metadata available to the SDK.
 ./scripts/feeds update base packages luci
-./scripts/feeds install -p base libc libgcc firewall4
+./scripts/feeds install -p base firewall4
+# feeds treats toolchain as a core recipe and skips creating its feed link.
+# The SDK redistributes the checked toolchain, and this matching recipe exports its APK metadata.
+ln -sfn ../../../feeds/base/libs/toolchain package/feeds/base/toolchain
 test -f package/feeds/base/toolchain/Makefile
 ./scripts/feeds install luci-base luci-compat dnsmasq-full curl ca-bundle ip-full ruby-yaml kmod-tun unzip
 
@@ -96,7 +99,7 @@ printf '%s\n' '# CONFIG_ALL is not set' '# CONFIG_ALL_NONSHARED is not set' \
 for name in "${selected[@]}"; do
     printf 'CONFIG_PACKAGE_%s=m\n' "$name" >> .config
 done
-printf '%s\n' CONFIG_PACKAGE_firewall4=m >> .config
+printf '%s\n' CONFIG_PACKAGE_firewall4=y CONFIG_PACKAGE_libc=y CONFIG_PACKAGE_libgcc=y >> .config
 make defconfig
 export PATH="$sdk/staging_dir/host/bin:$PATH"
 export HOST_OS=$(uname -s) HOST_ARCH=$(uname -m)
