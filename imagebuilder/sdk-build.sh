@@ -104,6 +104,9 @@ make defconfig
 export PATH="$sdk/staging_dir/host/bin:$PATH"
 export HOST_OS=$(uname -s) HOST_ARCH=$(uname -m)
 grep -qx CONFIG_USE_APK=y .config
+grep -qx 'CONFIG_ARCH="x86_64"' .config
+# A direct SDK recipe needs the target staging directory for its install stamp.
+mkdir -p "$sdk/staging_dir/target-x86_64_musl/stamp"
 for name in "${selected[@]}"; do
     if ! grep -Eq "^CONFIG_PACKAGE_${name}=[my]$" .config; then
         echo "SDK failed to select $name" >&2
