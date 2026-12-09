@@ -17,6 +17,11 @@ ORIGINAL_REVISION = 'r0-06337b5'
 
 def upgrade(console, results, candidate, digest):
     QEMU.boot(console)
+    QEMU.check(console, results, 'Original configuration initialized',
+               'for n in $(seq 1 45); do uci -q get system.@system[0] >/dev/null && '
+               'uci -q get network.lan >/dev/null && uci -q get luci.main >/dev/null && exit 0; '
+               'sleep 1; done; exit 1')
+    fail_unless(results['Original configuration initialized'] == 'pass', 'Original configuration unavailable')
     QEMU.check(console, results, 'Original revision, target hash and sysupgrade preflight',
                f'head -c {candidate.stat().st_size} /dev/vdb >/tmp/candidate.img.gz && '
                f'echo "{digest}  /tmp/candidate.img.gz" | sha256sum -c && '
