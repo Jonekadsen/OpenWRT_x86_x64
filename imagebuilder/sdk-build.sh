@@ -25,6 +25,8 @@ PYSDK
 # The SDK feed refs are checked against the release metadata before use.
 # Feed installation makes runtime dependency metadata available to the SDK.
 ./scripts/feeds update base packages luci
+./scripts/feeds install -p base libc libgcc firewall4
+test -f package/feeds/base/toolchain/Makefile
 ./scripts/feeds install luci-base luci-compat dnsmasq-full curl ca-bundle ip-full ruby-yaml kmod-tun unzip
 
 selected=()
