@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import functools
 import json
+import re
 import shutil
 import struct
 import subprocess
@@ -35,14 +36,19 @@ def report(apk, output, current):
         if len(candidates) == 1:
             replacements[old] = candidates[0]
     version_order = functools.partial(compare, apk)
-    upgraded, downgraded = {}, {}
+    upgraded, downgraded, equivalent = {}, {}, {}
     for name in sorted(current.keys() & previous.keys()):
         if current[name] != previous[name]:
-            order = version_order(current[name], previous[name])
+            # Some IPK producers use -N for the package revision. APK represents
+            # the same revision as -rN and rejects the bare IPK suffix.
+            previous_apk_version = re.sub(r'-(\d+)$', r'-r\1', previous[name])
+            order = version_order(current[name], previous_apk_version)
             if order == '>':
                 upgraded[name] = [previous[name], current[name]]
             elif order == '<':
                 downgraded[name] = [previous[name], current[name]]
+            elif order == '=':
+                equivalent[name] = [previous[name], current[name]]
     missing = sorted(set(POLICY['required']) - current.keys())
     if current.get('kernel') != RELEASE['kernel']:
         missing.append(f'kernel={RELEASE["kernel"]}')
@@ -59,7 +65,8 @@ def report(apk, output, current):
         'baseline_count': len(previous), 'image_count': len(current),
         'added': {name: current[name] for name in sorted(added)},
         'removed': {name: previous[name] for name in sorted(removed)},
-        'upgraded': upgraded, 'downgraded': downgraded, 'replaced': replacements,
+        'upgraded': upgraded, 'downgraded': downgraded, 'equivalent_versions': equivalent,
+        'replaced': replacements,
         'missing_required': missing, 'unexpected_explicit_removals': unexpected,
     }
     (output / 'migration-diff.json').write_text(json.dumps(delta, indent=2) + '\n')
@@ -67,6 +74,7 @@ def report(apk, output, current):
     for label, rows in [('关键功能缺失', missing), ('负向包仍由依赖安装', unexpected),
                         ('新增', delta['added'].items()), ('删除', delta['removed'].items()),
                         ('升级', upgraded.items()), ('降级', downgraded.items()),
+                        ('版本等价，修订写法不同', equivalent.items()),
                         ('替换（含按库 ABI 后缀匹配的候选）', replacements.items())]:
         rows = list(rows)
         parts.extend(['', f'## {label}（{len(rows)}）', ''])
