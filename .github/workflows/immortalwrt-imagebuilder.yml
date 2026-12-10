@@ -2,154 +2,123 @@ name: ImmortalWrt Official ImageBuilder
 
 on:
   workflow_dispatch:
+    inputs:
+      test_lucky_sdk:
+        description: Build Lucky with the SDK to exercise the upstream APK fallback
+        type: boolean
+        default: false
+      retest_run_id:
+        description: Recheck the firmware artifact from a completed run on this branch
+        type: string
+        required: false
+      test_reference_upgrade:
+        description: Upgrade a disposable QEMU copy of the original public release
+        type: boolean
+        default: false
 
 permissions:
   contents: read
-
-env:
-  VERSION: "25.12.2"
-  ROOTFS_SIZE: "1024"
-  PROFILE: "generic"
+  actions: read
 
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
-
+    timeout-minutes: 90
+    env:
+      OUTPUT: ${{ github.workspace }}/firmware-output
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
-      - name: 检测服务器硬件配置
-        shell: bash
-        run: |
-          export LC_ALL=C
-
-          CPU_MODEL=$(lscpu | awk -F: '/Model name:/ {gsub(/^[ \t]+/, "", $2); print $2; exit}')
-          CPU_CORES=$(nproc)
-
-          read -r MEM_TOTAL MEM_USED MEM_FREE MEM_AVAILABLE <<< "$(free -h | awk '/^Mem:/ {print $2,$3,$4,$7}')"
-
-          read -r DISK_TOTAL DISK_USED DISK_FREE DISK_PERCENT <<< "$(df -h "$GITHUB_WORKSPACE" | awk 'NR==2 {print $2,$3,$4,$5}')"
-
-          {
-            echo "================ GitHub Actions 服务器配置 ================"
-            echo "服务器名称：$RUNNER_NAME"
-            echo "操作系统：$(lsb_release -ds)"
-            echo "系统架构：$(uname -m)"
-
-            echo ""
-            echo "====================== CPU 信息 ======================"
-            echo "CPU 型号：$CPU_MODEL"
-            echo "逻辑核心数：$CPU_CORES"
-
-            echo ""
-            echo "====================== 内存信息 ======================"
-            echo "内存总容量：$MEM_TOTAL"
-            echo "已使用内存：$MEM_USED"
-            echo "空闲内存：$MEM_FREE"
-            echo "实际可用内存：$MEM_AVAILABLE"
-
-            echo ""
-            echo "====================== 磁盘信息 ======================"
-            echo "磁盘总容量：$DISK_TOTAL"
-            echo "已使用空间：$DISK_USED"
-            echo "剩余可用空间：$DISK_FREE"
-            echo "磁盘使用率：$DISK_PERCENT"
-            echo "======================================================"
-          }
-
-          {
-            echo "## 服务器硬件配置"
-            echo "| 硬件项目 | 实际配置 |"
-            echo "|---|---|"
-            echo "| 操作系统 | $(lsb_release -ds) |"
-            echo "| CPU 型号 | $CPU_MODEL |"
-            echo "| 逻辑核心数 | $CPU_CORES |"
-            echo "| 内存总容量 | $MEM_TOTAL |"
-            echo "| 实际可用内存 | $MEM_AVAILABLE |"
-            echo "| 磁盘总容量 | $DISK_TOTAL |"
-            echo "| 磁盘剩余空间 | $DISK_FREE |"
-            echo "| 磁盘使用率 | $DISK_PERCENT |"
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Install dependencies
+      - name: Install build and test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y \
-            build-essential gawk gettext \
-            libncurses-dev libssl-dev \
-            python3 python3-setuptools \
-            rsync unzip zlib1g-dev \
-            file wget curl zstd xz-utils \
-            jq qemu-utils genisoimage
+          sudo apt-get install -y --no-install-recommends \
+            build-essential gawk gettext libncurses-dev libssl-dev libzstd-dev \
+            python3 python3-setuptools python3-pexpect rsync unzip zlib1g-dev \
+            file wget curl zstd xz-utils jq genisoimage qemu-utils \
+            qemu-system-x86 ovmf
+          command -v mkisofs
 
-      - name: Download official ImageBuilder
+      - name: Verify the source run for the QEMU replay
+        if: inputs.retest_run_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: ${{ inputs.retest_run_id }}
         run: |
-          BASE="https://downloads.immortalwrt.org/releases/${VERSION}/targets/x86/64"
-          ARCHIVE="immortalwrt-imagebuilder-${VERSION}-x86-64.Linux-x86_64.tar.zst"
+          [[ "$SOURCE_RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID" > "$RUNNER_TEMP/source-run.json"
+          jq -e --arg branch "$GITHUB_REF_NAME" --arg repo "$GITHUB_REPOSITORY" '
+            .status == "completed" and .head_branch == $branch and .head_repository.full_name == $repo and
+            .path == ".github/workflows/immortalwrt-imagebuilder.yml"
+          ' "$RUNNER_TEMP/source-run.json"
 
-          curl -fL --retry 3 "$BASE/$ARCHIVE" -o "$ARCHIVE"
-          curl -fL --retry 3 "$BASE/sha256sums" -o sha256sums
+      - name: Download the verified firmware for replay
+        if: inputs.retest_run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: immortalwrt-25.12.2-x86-64-rootfs-1024
+          run-id: ${{ inputs.retest_run_id }}
+          github-token: ${{ github.token }}
+          path: firmware-output
 
-          grep -F "$ARCHIVE" sha256sums > imagebuilder.sha256
-          sha256sum -c imagebuilder.sha256
-
-          mkdir -p imagebuilder-work
-          tar --zstd -xf "$ARCHIVE" \
-            -C imagebuilder-work --strip-components=1
-
-      - name: Prepare package list
+      - name: Check the downloaded firmware checksums
+        if: inputs.retest_run_id != ''
+        id: replay
+        working-directory: firmware-output
         run: |
-          jq -er '.packages_versions | keys | join(" ")' \
-            imagebuilder/owut-build.json > packages.txt
+          sha256sum -c SHA256SUMS
+          jq -e --slurpfile source "$RUNNER_TEMP/source-run.json" '.commit == $source[0].head_sha' build-info.json
+          rm SHA256SUMS
 
-          test -s packages.txt
-
-          echo "Requested package count:"
-          wc -w packages.txt
-          cat packages.txt
-
-      - name: Display ImageBuilder information
-        working-directory: imagebuilder-work
-        run: make info
-
-      - name: Build firmware
-        working-directory: imagebuilder-work
+      - name: Build and verify firmware
+        if: inputs.retest_run_id == ''
+        id: firmware
+        env:
+          TEST_LUCKY_SDK: ${{ inputs.test_lucky_sdk }}
         run: |
           set -o pipefail
+          mkdir -p "$OUTPUT"
+          options=()
+          if [[ "$TEST_LUCKY_SDK" == true ]]; then options+=(--force-sdk lucky); fi
+          python3 -u imagebuilder/build.py "$RUNNER_TEMP/immortalwrt" "$OUTPUT" "${options[@]}" 2>&1 | tee "$OUTPUT/build.log"
 
-          make image \
-            PROFILE="$PROFILE" \
-            PACKAGES="$(cat ../packages.txt)" \
-            ROOTFS_PARTSIZE="$ROOTFS_SIZE" \
-            2>&1 | tee ../build.log
-
-      - name: Inspect generated firmware
+      - name: Boot and test the image in isolated UEFI QEMU
         run: |
-          ls -lh imagebuilder-work/bin/targets/x86/64/
-          test -n "$(find imagebuilder-work/bin/targets/x86/64 \
-            -name '*squashfs-combined-efi.img.gz' -print -quit)"
+          set -o pipefail
+          python3 -u imagebuilder/qemu-smoke.py "$OUTPUT" 2>&1 | tee "$OUTPUT/qemu-test.log"
 
-      - name: Upload firmware
+      - name: Test sysupgrade of a disposable copy of the original release
+        if: inputs.test_reference_upgrade
+        run: |
+          set -o pipefail
+          python3 -u imagebuilder/reference-upgrade.py "$OUTPUT" 2>&1 | tee "$OUTPUT/reference-upgrade.log"
+
+      - name: Package checksums
+        if: always() && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success')
+        working-directory: firmware-output
+        run: sha256sum -- * > SHA256SUMS.tmp && mv SHA256SUMS.tmp SHA256SUMS
+
+      - name: Upload firmware and migration report
+        if: always() && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success')
         uses: actions/upload-artifact@v4
         with:
-          name: immortalwrt-${{ env.VERSION }}-x86-64-rootfs-${{ env.ROOTFS_SIZE }}
-          path: |
-            imagebuilder-work/bin/targets/x86/64/*squashfs-combined-efi*
-            imagebuilder-work/bin/targets/x86/64/*.manifest
-            imagebuilder-work/bin/targets/x86/64/sha256sums
-            packages.txt
-            build.log
+          name: immortalwrt-25.12.2-x86-64-rootfs-1024
+          path: firmware-output/
           if-no-files-found: error
           retention-days: 30
 
-      - name: Upload build logs
+      - name: Upload failed build diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: failed-build-logs
+          name: failed-imagebuilder-diagnostics
           path: |
-            build.log
-            packages.txt
+            firmware-output/*.log
+            firmware-output/*.txt
+            firmware-output/*.json
+            firmware-output/*.md
+            firmware-output/*.manifest
           if-no-files-found: ignore
+          retention-days: 30

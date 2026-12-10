@@ -1,0 +1,29 @@
+# ImmortalWrt 25.12.2 x86/64 迁移
+
+使用官方 `25.12.2`、`r38135-0c4cd0f9920a`、`generic`、SquashFS 和 UEFI。目标根分区 1024 MiB，内核软件包版本 `6.12.103~0413601b1c3f0490e17f340fe09229ea-r1`。工作流主动触发，测试固件作为 GitHub Actions artifact 留存 30 天。
+
+## 原版审计
+
+- 比较官方 `openwrt-24.10` 的 `24a662bd8309844ccf51aba419de4978f4de3876` 和 Fork 的 `8ed3fbd9cb31a33c81d7b8bf474a822bd32af075`。Fork 领先 18 个提交、落后 15 个提交。GitHub 的三点比较出现 8 个文件，全部位于 `target/linux/mvebu`，涉及 QNAP QHora-321/322 的设备树、网络、LED、镜像和升级路径。 [固定提交比较](https://github.com/immortalwrt/immortalwrt/compare/24a662bd8309844ccf51aba419de4978f4de3876...DHDAXCW:8ed3fbd9cb31a33c81d7b8bf474a822bd32af075)
+- 原发布标签指向项目提交 `667271299a0cd3f9e9479099a12d902444e8cd04`。标签内的 `defconfig` 选择 `x86/64 generic`，根分区设为 1028 MiB，选择 OpenClash、Lucky、Argon 和部分 nftables/iptables 组件。发布工作流在运行时拉取 Fork 的 24.10 分支并更新 feeds，发布步骤清理了 manifest 和 buildinfo。当前基线列表含 `base-files 1880~a5509690bb`，两边的源码仓库均可解析此提交。标签和基线分别用于审计，无法据此证明发布资产的完整输入。 [历史提交](https://github.com/DHDAXCW/OpenWRT_x86_x64/tree/667271299a0cd3f9e9479099a12d902444e8cd04) [原发布资产](https://github.com/DHDAXCW/OpenWRT_x86_x64/releases/tag/2026%E5%B9%B402%E6%9C%8823%E6%97%A5)
+- 对非 Docker 发布资产校验 GitHub 提供的 SHA256 后，直接读取 GPT、SquashFS 和 opkg 数据。该镜像为 `24.10-SNAPSHOT r0-06337b5`、内核 `6.6.119`、根分区 1028 MiB，含 773 个包。资产内的 OpenClash 是 `0.47.055`，Lucky 是 `2.27.2-r1`，与现有系统的 786 包基线有 770 个同名包。镜像源码修订对应 `06337b564965eb6a0c0651ba259c2a2f01a699`，与当前官方 24.10 固定提交比较后领先 15 个提交、落后 292 个提交，三点比较依然只列出 8 个 `mvebu` 文件。最终迁移差异和版本下限按现有系统基线生成。 [原发布资产](https://github.com/DHDAXCW/OpenWRT_x86_x64/releases/tag/2026%E5%B9%B402%E6%9C%8823%E6%97%A5) [历史源码比较](https://github.com/immortalwrt/immortalwrt/compare/24a662bd8309844ccf51aba419de4978f4de3876...DHDAXCW:06337b564965eb6a0c0651ba259c2a2f01a699)
+- 历史 `diy-part1.sh` 替换 Argon 和 v2ray-geodata，并克隆 helloworld、PassWall2、Nikki、dhdaxcw-app、iStore、5G-Modem-Support、Lucky、MosDNS 与 v2ray-geodata。脚本使用浮动分支，其中 MosDNS 指向 `v5`。`diy-part2.sh` 对 `config_generate` 设置新的 IP 和主机名。 [diy-part1.sh](https://github.com/DHDAXCW/OpenWRT_x86_x64/blob/667271299a0cd3f9e9479099a12d902444e8cd04/immortalwrt/diy-part1.sh) [diy-part2.sh](https://github.com/DHDAXCW/OpenWRT_x86_x64/blob/667271299a0cd3f9e9479099a12d902444e8cd04/immortalwrt/diy-part2.sh)
+- 历史 `scripts/init-settings.sh` 设置 Argon、注释 ULA、删除两个开机链接，并留有一行已注释的关闭签名校验命令。`preset-clash-core.sh` 使用浮动核心和 geodata URL，`hook-feeds.sh` 可替换 feeds。标签下所审计的三个工作流只调用两段 `diy`，未找到对这些辅助脚本的调用。 [历史 scripts](https://github.com/DHDAXCW/OpenWRT_x86_x64/tree/667271299a0cd3f9e9479099a12d902444e8cd04/scripts)
+- 失败运行在 rootfs 生成后调用 ISO 所需的 `mkisofs`。`prepare_rootfs` 会清理 rootfs 内的 `/boot`。x86 镜像规则从独立内核构建目录放入 `vmlinuz`，随后尝试复制可选的 `/boot`。现在只在目录存在时复制，最终检查 EFI ISO 中的内核及 EFI 启动文件。 [原失败运行](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/48124583365)
+
+## 软件包与签名
+
+- `release-lock.json` 固定 ImageBuilder、SDK、官方发行说明和七个 APK 索引的 SHA256。准备阶段使用官方钥匙验签，再由 APK 从固定的本地镜像索引解析及验证依赖和包内容。CI 保留 APK 签名检查。
+- owut 的 `diff_packages: true` 交由 ASU 对期望包集合和默认包求差。当前请求包含 378 个顶层包，没有显式负项。顶层包可能通过依赖省略默认项，直接将省略项全部转换成排除项会影响默认功能。`package-selection.json` 记录 ASU 推导的缺省项，以及实际采用的显式排除和审核后的替换。APK 依赖解析可能引入其他包，最终 manifest 是实际安装记录。 [owut 生成请求](https://github.com/efahl/owut/blob/db17536ec5cbcc6a76a51e65f3d192b6a2184abb/files/owut#L1941) [ASU 求差](https://github.com/openwrt/asu/blob/main/asu/util.py#L302)
+- OpenClash 正式版 APK `0.48.002` 低于 `0.48.019`。使用官方 `dev` 固定提交配方构建 `0.48.019`，置入固定的 x86-64 兼容 Mihomo `v1.19.34`。 [OpenClash 发布](https://github.com/vernesong/OpenClash/releases/tag/v0.48.002) [OpenClash 源码](https://github.com/vernesong/OpenClash/tree/ea81ff5247fd792cd391f270b89a7c9777ae74f1) [Mihomo 发布](https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.34)
+- Lucky `3.8.1-r1`、LuCI 和中文翻译 APK 来自官方项目发布站，按公钥和固定 SHA256 验证。SDK 回退使用固定 LuCI 和 Init 配方，以及官方闭源 Lucky x86_64 二进制。工作流可用 `test_lucky_sdk` 显式测试这个重新打包路径。 [Lucky 3.8.1 官方发布站](https://release.66666.host/v3.8.1/)
+- OpenList 项目的 `SNAPSHOT-x86_64` 发布包包含 `4.2.10-r1`，当前找不到适用于该 APK 的可信上游验证公钥。因此使用官方 SDK、固定 OpenList 源码与前端、发行版对应的 Go 1.26.8 编译。新安装启动时创建数据库，并使用 TLS 校验。 [OpenList OpenWrt 发布](https://github.com/OpenListTeam/OpenList-OpenWRT/releases/tag/v4.2.10)
+- `plugins.json` 记录每个置入的插件 APK 的版本、架构、来源、SHA256 和依赖。SDK 包使用本次构建的本地密钥签名。构建输出不包含私钥。FRPS 和 Argon 使用官方 ImmortalWrt 仓库。
+
+## 迁移步骤
+
+1. 在本地备份原虚拟机磁盘和配置，保留可冷启动的完整副本。把配置备份留在本地，包含 OpenClash 配置目录、Lucky 数据目录、OpenList 数据目录及 FRPS 设置。记录两块网卡的 MAC、LAN/WAN 映射、原分区起止位置和 UEFI 设置。
+2. 下载完成构建的 Actions artifact，在解压目录执行 `sha256sum -c SHA256SUMS`。查看 `migration-diff.md`、`plugins.json`、`qemu-results.json`，确认自用的额外软件包和数据目录。QCOW2 用于新建测试虚拟机，`squashfs-combined-efi.img.gz` 用于升级验证。
+3. 在隔离克隆上对 `squashfs-combined-efi.img.gz` 执行 `sysupgrade -T`。若报告分区布局变化，核对克隆使用的 GPT、EFI 和分区大小，再在克隆上试跑升级与配置恢复。遇到校验失败先排查镜像和磁盘，避免使用强制选项。
+4. 恢复配置前检查 `sysupgrade -l`。针对 24.10 → 25.12 的切换，保留网络、DHCP、Firewall4、LuCI 及各服务需要的数据，使用 25.12 自带的 APK 目录和软件源。FRPS 升级前用新版 `frps verify -c` 校验配置，检查绑定地址、认证和端口。
+5. 在克隆机检查 LAN、Web 管理、PPPoE 认证、IPv6 前缀委派和四项核心服务。新刷使用 `192.168.11.1`、`OpenWrt` 与 Argon，保留配置的升级沿用原有 LAN、主机名、主题与 ULA。确认克隆和回滚磁盘都可启动后，再安排实际迁移。
