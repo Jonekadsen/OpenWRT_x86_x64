@@ -1,0 +1,79 @@
+"""Read-only discovery. Stage candidates outside the checkout."""
+import copy
+import json
+import os
+import re
+import sys
+import tempfile
+from pathlib import Path
+from build import RELEASE, PLUGINS, download, checksum, unpack, run, fail_unless, TARGET_URL
+
+out = Path(os.environ['OUTPUT'])
+out.mkdir(exist_ok=True)
+report = {}
+errors = []
+
+
+def fetch(url):
+    return run('curl', '--proto', '=https', '--proto-redir', '=https', '-fsSL', '--retry', '3', url, capture=True)
+
+
+def plugins():
+    for repo in ['vernesong/OpenClash','gdy666/luci-app-lucky','OpenListTeam/OpenList',
+                 'OpenListTeam/OpenList-OpenWRT','OpenListTeam/luci-app-openlist','MetaCubeX/mihomo']:
+        try:
+            api = 'https://api.github.com/repos/' + repo
+            releases = json.loads(fetch(api + '/releases?per_page=30'))
+            head = json.loads(fetch(api + '/commits?per_page=1'))[0]['sha']
+            report[repo] = {'head': head}
+            for channel in ['stable','preview']:
+                release = next((r for r in releases if not r['draft'] and r['prerelease'] == (channel=='preview')), None)
+                if release:
+                    report[repo][channel] = {'tag':release['tag_name'], 'assets':[
+                        [a['name'],a.get('digest')] for a in release['assets']
+                        if a['name'].endswith('.apk') or 'x86_64' in a['name'] or 'linux-amd64-compatible-' in a['name']]}
+        except Exception as error:
+            errors.append(str(error))
+    report['Lucky'] = sorted(set(re.findall(r'v[0-9]+[.][0-9]+[.][0-9]+', fetch('https://release.66666.host/'))))
+    report['locked'] = {k:v['minimum'] for k,v in PLUGINS.items()}
+
+
+def release(work):
+    report['stable'] = sorted(set(re.findall(r'href="([0-9]+[.][0-9]+[.][0-9]+)/"',fetch(RELEASE['base_url'].rsplit('/',1)[0]+'/'))))
+    name, digest = RELEASE['imagebuilder']
+    archive = download(TARGET_URL+'/'+name, work/name, digest)
+    ib = work/'ib'
+    unpack(archive, ib)
+    candidate = copy.deepcopy(RELEASE)
+    report['changed'] = []
+    for path, old in RELEASE['repositories'].items():
+        index = download(RELEASE['base_url']+'/'+path+'/packages.adb', work/path/'packages.adb')
+        run(ib/'staging_dir/host/bin/apk','--keys-dir',ib/'keys','verify',index)
+        new = checksum(index)
+        if new != old:
+            report['changed'].append(path)
+            candidate['repositories'][path] = new
+    for name, digest in RELEASE['release_metadata'].items():
+        download(TARGET_URL+'/'+name, work/name, digest)
+    if report['changed']:
+        (out/'candidate-release-lock.json').write_text(json.dumps(candidate,indent=2)+'\n')
+
+
+mode = sys.argv[1]
+try:
+    with tempfile.TemporaryDirectory() as tmp:
+        if mode == 'plugins':
+            plugins()
+        elif mode == 'release':
+            release(Path(tmp))
+        else:
+            raise ValueError(mode)
+except Exception as error:
+    errors.append(str(error))
+report['errors'] = errors
+report['commit'] = os.getenv('GITHUB_SHA')
+report['run'] = os.getenv('GITHUB_RUN_ID')
+body = json.dumps(report,ensure_ascii=False,indent=2)
+print(body)
+(out/(mode+'-update.json')).write_text(body+'\n')
+fail_unless(not errors, '上游检查失败')

@@ -3,6 +3,10 @@ name: ImmortalWrt Official ImageBuilder
 on:
   workflow_dispatch:
     inputs:
+      check:
+        type: choice
+        options: [build, plugins, release]
+        default: build
       test_lucky_sdk:
         description: Build Lucky with the SDK to exercise the upstream APK fallback
         type: boolean
@@ -21,7 +25,24 @@ permissions:
   actions: read
 
 jobs:
+  discover:
+    if: inputs.check == 'plugins' || inputs.check == 'release'
+    runs-on: ubuntu-24.04
+    env:
+      OUTPUT: reports
+      MODE: ${{ inputs.check }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 imagebuilder/discover.py "$MODE"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: upstream-check
+          path: reports/
   build:
+    if: inputs.check == 'build' || inputs.check == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
