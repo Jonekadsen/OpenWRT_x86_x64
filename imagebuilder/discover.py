@@ -77,3 +77,21 @@ body = json.dumps(report,ensure_ascii=False,indent=2)
 print(body)
 (out/(mode+'-update.json')).write_text(body+'\n')
 fail_unless(not errors, '上游检查失败')
+
+if mode == 'plugins':
+    stable = report['MetaCubeX/mihomo']['stable']
+    tag = stable['tag']
+    core = PLUGINS['openclash']['core'][0]
+    old = core.split('/')[-2]
+    def version(value):
+        fail_unless(re.fullmatch(r'v\d+\.\d+\.\d+', value), 'Invalid release tag')
+        return tuple(map(int, value[1:].split('.')))
+    if version(tag) > version(old):
+        url = core.replace(old,tag)
+        digest = dict(stable['assets'])[url.split('/')[-1]]
+        fail_unless(digest and re.fullmatch('sha256:[a-f0-9]{64}',digest), 'Missing GitHub asset digest')
+        with tempfile.TemporaryDirectory() as tmp:
+            download(url,Path(tmp)/'core.gz',digest[7:])
+        candidate = copy.deepcopy(PLUGINS)
+        candidate['openclash']['core'] = [url,digest[7:]]
+        (out/'candidate-plugins-lock.json').write_text(json.dumps(candidate,indent=2)+'\n')

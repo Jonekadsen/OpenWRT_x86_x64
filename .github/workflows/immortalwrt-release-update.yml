@@ -5,9 +5,12 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   discover:
     runs-on: ubuntu-24.04
+    outputs:
+      changed: ${{ steps.delta.outputs.changed }}
     env:
       OUTPUT: reports
     steps:
@@ -15,9 +18,53 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 imagebuilder/discover.py release
+      - id: delta
+        run: |
+          if test -f reports/candidate-release-lock.json; then echo changed=yes >> "$GITHUB_OUTPUT"; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: release-check
+          name: upstream-check
           path: reports/
           retention-days: 30
+
+  validate:
+    needs: discover
+    if: needs.discover.outputs.changed == 'yes'
+    uses: ./.github/workflows/immortalwrt-imagebuilder.yml
+    with:
+      candidate: release
+      test_reference_upgrade: true
+  propose:
+    needs: validate
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: upstream-check
+          path: reports
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch="automation/release-$GITHUB_REF_NAME"
+          lock=imagebuilder/release-lock.json
+          git config user.name github-actions
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "$branch"
+          cp reports/candidate-release-lock.json "$lock"
+          git diff --quiet -- "$lock" && exit 0
+          git commit -m "Validate release update in run $GITHUB_RUN_ID" -- "$lock"
+          if git ls-remote --exit-code --heads origin "$branch"; then
+            git fetch origin "$branch:refs/remotes/origin/$branch"
+            git diff --quiet "origin/$branch" HEAD -- "$lock" && exit 0
+            git merge --no-edit "origin/$branch"
+          fi
+          git push origin "HEAD:refs/heads/$branch"
+          if [[ -z "$(gh pr list --head "$branch" --base "$GITHUB_REF_NAME" --json number --jq '.[].number')" ]]; then
+            gh pr create --draft --head "$branch" --base "$GITHUB_REF_NAME" --title "候选 release 更新" --body "构建、升级及测试记录 $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          fi

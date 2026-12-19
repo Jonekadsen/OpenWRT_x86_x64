@@ -1,6 +1,14 @@
 name: ImmortalWrt Official ImageBuilder
 
 on:
+  workflow_call:
+    inputs:
+      candidate:
+        type: string
+        required: true
+      test_reference_upgrade:
+        type: boolean
+        default: true
   workflow_dispatch:
     inputs:
       check:
@@ -52,6 +60,18 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: actions/download-artifact@v4
+        if: inputs.candidate != ''
+        with:
+          name: upstream-check
+          path: reports
+      - name: 使用隔离候选锁
+        if: inputs.candidate != ''
+        env:
+          MODE: ${{ inputs.candidate }}
+        run: |
+          [[ "$MODE" == release || "$MODE" == plugins ]]
+          cp "reports/candidate-$MODE-lock.json" "imagebuilder/$MODE-lock.json"
       - name: 构建服务器
         run: python3 imagebuilder/report.py start
 
@@ -96,6 +116,13 @@ jobs:
           jq -e --slurpfile source "$RUNNER_TEMP/source-run.json" '.commit == $source[0].head_sha' build-info.json
           rm SHA256SUMS
 
+      - uses: actions/cache@v4
+        if: inputs.retest_run_id == ''
+        with:
+          path: |
+            ${{ runner.temp }}/immortalwrt/mirror
+            ${{ runner.temp }}/immortalwrt/*.tar.zst
+          key: verified-v1-${{ hashFiles('imagebuilder/release-lock.json', 'imagebuilder/plugins-lock.json') }}
       - name: Build and verify firmware
         if: inputs.retest_run_id == ''
         id: firmware
@@ -119,6 +146,11 @@ jobs:
           set -o pipefail
           python3 -u imagebuilder/reference-upgrade.py "$OUTPUT" 2>&1 | tee "$OUTPUT/reference-upgrade.log"
 
+      - name: 归档本地验收工具
+        if: always()
+        run: |
+          cp imagebuilder/{accept.sh,MIGRATION.md} "$OUTPUT/"
+          if [[ -d reports ]]; then cp reports/*-update.json "$OUTPUT/"; fi
       - name: 中文构建报告与兼容性审计
         if: always()
         env:

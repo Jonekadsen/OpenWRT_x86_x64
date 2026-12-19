@@ -247,6 +247,8 @@ def pin_repositories(work, ib, apk, selected, output):
             return
         relative = path.relative_to(mirror)
         fail_unless(str(relative.parent) in repos and path.suffix == '.apk', f'Unexpected APK {path}')
+        if path.is_file():
+            return  # APK verifies the cached package against the signed index during installation.
         download(f'{BASE}/{relative.as_posix()}', path)
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
