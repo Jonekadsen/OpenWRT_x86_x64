@@ -68,9 +68,11 @@ def smoke(console, results):
           'logread | grep dnsmasq | tail -20; exit 1')
     check(console, results, 'Local DNS resolution',
           'nslookup localhost 127.0.0.1 | grep -F 127.0.0.1')
-    check(console, results, 'Dropbear listener and NAT',
-          'pidof dropbear && grep -q ":0016 .* 0A " /proc/net/tcp && '
-          'nft list table inet fw4 | grep -q masquerade')
+    check(console, results, 'SSH protocol banner on LAN',
+          'port=$(uci -q get dropbear.@dropbear[0].Port || echo 22); '
+          'pidof dropbear && (echo SSH-2.0-probe | nc 192.168.11.1 "$port" | head -1 | grep -q "^SSH-2.0-")')
+    check(console, results, 'WAN masquerading rule',
+          'nft list table inet fw4 | grep -w masquerade || { nft list ruleset; exit 1; }')
     check(console, results, 'TProxy rule validation',
           'echo "table inet probe { chain pre { type filter hook prerouting priority mangle; '
           'meta l4proto tcp tproxy to :17890; }; }" | nft -c -f -')
