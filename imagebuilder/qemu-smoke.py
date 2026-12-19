@@ -18,6 +18,7 @@ def boot(console):
 
 
 def check(console, results, label, command):
+    fail_unless(len(command.encode()) < 470, 'BusyBox console command too long: ' + label)
     console.sendline(f'( {command} ); printf \'\\n__QEMU_%s__\\n\' "$?"')
     console.expect(r'\r*\n__QEMU_(\d+)__\r*\n', timeout=75)
     code = int(console.match.group(1))
@@ -157,7 +158,7 @@ def run_guest(image, serial_log, ovmf, exercise, *, disk=None, payload=None, no_
                      '-drive', f'if=pflash,format=raw,file={variables}',
                      '-drive', f'if=none,id=disk,format=qcow2,file={disk}',
                      '-device', 'virtio-blk-pci,drive=disk,bootindex=1',
-                     '-netdev', 'hubport,id=lan,hubid=0', '-device', 'virtio-net-pci,netdev=lan,mac=52:54:00:11:01:01,romfile=',
+                     '-netdev', 'user,id=lan,restrict=on,ipv4=off,ipv6=on', '-device', 'virtio-net-pci,netdev=lan,mac=52:54:00:11:01:01,romfile=',
                      '-netdev', 'user,id=wan,restrict=on', '-device', 'igb,netdev=wan,mac=52:54:00:11:01:02,romfile=']
         if no_reboot:
             arguments.append('-no-reboot')

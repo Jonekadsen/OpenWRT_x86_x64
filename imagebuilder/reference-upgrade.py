@@ -69,12 +69,13 @@ def check_upgraded_guest(console, results):
                'grep -qx migration-probe "$d/fixture.txt" || exit 1; done; '
                'frps verify -c /etc/config/frps-test.toml')
     for action in ['start', 'restart']:
-        QEMU.check(console, results, 'OpenList SQLite migration ' + action,
+        QEMU.check(console, results, 'OpenList TLS and HTTP ' + action,
                    'uci set openlist.@openlist[0].enabled=1 && '
                    'test "$(uci get openlist.@openlist[0].tls_insecure_skip_verify)" = 0 && '
                    f'/etc/init.d/openlist {action} || exit 1; '
                    'for n in $(seq 1 45); do curl -fsS -m 1 http://127.0.0.1:5244/ >/dev/null && break; sleep 1; done; '
-                   'curl -fsS http://127.0.0.1:5244/ >/dev/null && '
+                   'curl -fsS -m 3 http://127.0.0.1:5244/ >/dev/null')
+        QEMU.check(console, results, 'OpenList SQLite integrity and records ' + action,
                    'test "$(sqlite3 /etc/openlist/data.db "pragma integrity_check; select username from x_users where id=81; '
                    'select mount_path from x_storages where id=81;" | xargs)" = "ok migration_fixture /migration-fixture"')
     QEMU.check(console, results, 'Core services in the upgraded APK database',
