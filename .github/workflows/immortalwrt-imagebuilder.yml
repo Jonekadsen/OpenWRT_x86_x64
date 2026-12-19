@@ -44,6 +44,8 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 imagebuilder/discover.py "$MODE"
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

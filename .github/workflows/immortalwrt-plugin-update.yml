@@ -18,6 +18,8 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 imagebuilder/discover.py plugins
+        env:
+          GH_TOKEN: ${{ github.token }}
       - id: delta
         run: |
           if test -f reports/candidate-plugins-lock.json; then echo changed=yes >> "$GITHUB_OUTPUT"; fi

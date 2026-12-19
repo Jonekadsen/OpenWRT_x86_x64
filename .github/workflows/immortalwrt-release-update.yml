@@ -18,6 +18,8 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 imagebuilder/discover.py release
+        env:
+          GH_TOKEN: ${{ github.token }}
       - id: delta
         run: |
           if test -f reports/candidate-release-lock.json; then echo changed=yes >> "$GITHUB_OUTPUT"; fi

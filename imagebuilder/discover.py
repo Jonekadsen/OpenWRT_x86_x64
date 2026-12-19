@@ -15,6 +15,8 @@ errors = []
 
 
 def fetch(url):
+    if url.startswith("https://api.github.com/") and os.getenv("GH_TOKEN"):
+        return run("gh", "api", url, capture=True)
     return run('curl', '--proto', '=https', '--proto-redir', '=https', '-fsSL', '--retry', '3', url, capture=True)
 
 
