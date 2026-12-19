@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 
 import pexpect
+from fixture import database
 
 from build import RELEASE, checksum, download, fail_unless, run
 
@@ -41,6 +42,13 @@ def upgrade(console, results, candidate, digest):
                'echo "bindPort = 17000" > /etc/config/frps-test.toml && '
                'sysupgrade -l >/tmp/backup-list && grep -q lucky.daji/fixture.txt /tmp/backup-list')
     fail_unless(all(value == 'pass' for value in results.values()), 'Backup preflight failed')
+    encoded = database()
+    for offset in range(0, len(encoded), 320):
+        QEMU.check(console, results, f'SQLite backup chunk {offset}',
+                   f'echo {encoded[offset:offset+320]} >> /tmp/fixture.b64')
+    QEMU.check(console, results, 'Prepare consistent legacy SQLite fixture',
+               'base64 -d /tmp/fixture.b64 | gzip -dc > /etc/openlist/data.db && sync')
+    fail_unless(all(value == 'pass' for value in results.values()), 'Database transfer failed')
     console.sendline('sysupgrade /tmp/candidate.img.gz')
     console.expect(pexpect.EOF, timeout=240)
 
@@ -60,6 +68,15 @@ def check_upgraded_guest(console, results):
                'for d in /etc/config/lucky.daji /etc/openclash/custom /etc/openlist; do '
                'grep -qx migration-probe "$d/fixture.txt" || exit 1; done; '
                'frps verify -c /etc/config/frps-test.toml')
+    for action in ['start', 'restart']:
+        QEMU.check(console, results, 'OpenList SQLite migration ' + action,
+                   'uci set openlist.@openlist[0].enabled=1 && '
+                   'test "$(uci get openlist.@openlist[0].tls_insecure_skip_verify)" = 0 && '
+                   f'/etc/init.d/openlist {action} || exit 1; '
+                   'for n in $(seq 1 45); do curl -fsS -m 1 http://127.0.0.1:5244/ >/dev/null && break; sleep 1; done; '
+                   'curl -fsS http://127.0.0.1:5244/ >/dev/null && '
+                   'test "$(sqlite3 /etc/openlist/data.db "pragma integrity_check; select username from x_users where id=81; '
+                   'select mount_path from x_storages where id=81;" | xargs)" = "ok migration_fixture /migration-fixture"')
     QEMU.check(console, results, 'Core services in the upgraded APK database',
                'for pkg in luci-app-openclash lucky openlist frps; do apk info -e "$pkg" || exit 1; done')
 
