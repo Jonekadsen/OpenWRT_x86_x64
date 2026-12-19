@@ -326,6 +326,7 @@ def main():
     plugins = install_plugins(work, ib, apk, output, args.force_sdk)
     selected = resolve_packages(ib, output, profile, plugins)
     pin_repositories(work, ib, apk, selected, output)
+    run('python3', HERE / 'gates.py', ib, output)
     overlay = configure_image(work, ib)
     run('make', 'image', f'PROFILE={RELEASE["profile"]}', f'FILES={overlay}',
         f'PACKAGES={(output / "packages.txt").read_text().strip()}',
