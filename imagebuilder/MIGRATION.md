@@ -27,3 +27,11 @@
 3. 在隔离克隆上对 `squashfs-combined-efi.img.gz` 执行 `sysupgrade -T`。若报告分区布局变化，核对克隆使用的 GPT、EFI 和分区大小，再在克隆上试跑升级与配置恢复。遇到校验失败先排查镜像和磁盘，避免使用强制选项。
 4. 恢复配置前检查 `sysupgrade -l`。针对 24.10 → 25.12 的切换，保留网络、DHCP、Firewall4、LuCI 及各服务需要的数据，使用 25.12 自带的 APK 目录和软件源。FRPS 升级前用新版 `frps verify -c` 校验配置，检查绑定地址、认证和端口。
 5. 在克隆机检查 LAN、Web 管理、PPPoE 认证、IPv6 前缀委派和四项核心服务。新刷使用 `192.168.11.1`、`OpenWrt` 与 Argon，保留配置的升级沿用原有 LAN、主机名、主题与 ULA。确认克隆和回滚磁盘都可启动后，再安排实际迁移。
+
+## 克隆验收与回滚
+
+先让源虚拟机关机，复制整个系统盘、外置数据盘和 OVMF 变量，记录虚拟网卡顺序及直通设备。用隔离网桥启动副本，确认备份可用。另将 sysupgrade -b 的配置备份留在本地加密存储。检查 sysupgrade -l 对照实际路径。Lucky 默认用 /etc/config/lucky.daji，OpenList 默认用 /etc/openlist，均可由 UCI 改写。先停止服务再备份整个目录，SQLite 运行中需使用一致性在线备份。恢复前在副本做 integrity_check，核对用户、存储、TLS 和重启后的访问。避免单独复制活动的 data.db。
+
+先备份 /etc/openclash、/etc/config/openclash、实际核心目录和 Smart 模型。标准 Mihomo 的语法检查无法证明 Smart 策略和模型兼容。使用 Smart 的设备先在克隆恢复已校验的原核心与模型，确认权限、架构、配置校验、策略选择和本地连接，再决定切换。旧 FRPS 配置用 frps verify -c 检查，必要时在副本迁移到 TOML。
+
+克隆机用 sh accept.sh > /tmp/acceptance.txt 生成本地报告。PASS 仅表示所列探针通过，FAIL 需排查，SKIP 表示条件不足，MANUAL 表示需要人工操作。实体 WAN 切换前先断开原机，避免重复拨号和 MAC 冲突。逐一验证 DDNS、证书、转发、共享读写和 Netdata。回滚时关闭新机，恢复原系统盘、同一时间点的数据盘、OVMF 和网卡映射，再启动原机并检查拨号与服务。避免旧程序打开已迁移的唯一数据库副本。

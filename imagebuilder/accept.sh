@@ -1,0 +1,41 @@
+#!/bin/sh
+# 只输出固定标签和检测结果，禁止回显 UCI 值、日志、地址及凭据。
+check() {
+    label=$1
+    shift
+    if "$@" >/dev/null 2>&1; then
+        printf 'PASS %s\n' "$label"
+    else
+        printf 'FAIL %s\n' "$label"
+    fi
+}
+echo '克隆机只读验收报告'
+check UEFI test -d /sys/firmware/efi
+check SquashFS grep -q ' /rom squashfs ' /proc/mounts
+check 内核版本 test "$(uname -r)" = 6.12.103
+for mapping in eth0:virtio_net eth1:igb; do
+    driver=$(readlink -f "/sys/class/net/${mapping%:*}/device/driver")
+    check "$mapping" test "${driver##*/}" = "${mapping#*:}"
+done
+for family in 4 6; do
+    check "IPv$family 默认路由" sh -c "ip -$family route show default | grep -q default"
+done
+check PPPoE test "$(uci -q get network.wan.proto)" = pppoe
+check IPv6前缀 sh -c 'ubus call network.interface dump | jsonfilter -e "@.interface[*][\"ipv6-prefix\"][*].address" | grep -q .'
+check 防火墙 nft list table inet fw4
+check TUN test -c /dev/net/tun
+if command -v apk >/dev/null; then
+    for pkg in luci-app-openclash lucky openlist frps samba4-server netdata ddns-scripts dnsmasq-full qemu-ga; do
+        check "$pkg" apk info -e "$pkg"
+    done
+else
+    echo 'SKIP 当前环境无 APK'
+fi
+for service in dnsmasq dropbear uhttpd lucky openlist frps smbd netdata; do
+    if [ -x "/etc/init.d/$service" ] && "/etc/init.d/$service" enabled >/dev/null 2>&1; then
+        check "$service 进程" pidof "$service"
+    else
+        echo "SKIP $service 未启用或由其他服务管理"
+    fi
+done
+echo 'MANUAL 核实 I210 直通、拨号重连、IPv6 下游委派、代理订阅与 Smart 模型、域名证书、存储读写、外部 FRPC、DDNS、共享权限和回滚盘启动'
