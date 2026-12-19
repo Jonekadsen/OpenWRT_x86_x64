@@ -39,3 +39,8 @@ for service in dnsmasq dropbear uhttpd lucky openlist frps smbd netdata; do
     fi
 done
 echo 'MANUAL 核实 I210 直通、拨号重连、IPv6 下游委派、代理订阅与 Smart 模型、域名证书、存储读写、外部 FRPC、DDNS、共享权限和回滚盘启动'
+if [ "$(uci -q get openclash.config.smart_enable)" = 1 ] || [ "$(uci -q get openclash.config.core_type)" = Smart ]; then
+    echo 'MANUAL 检测到 Smart，核实实际核心和模型，验证策略组后才能切换'
+else
+    echo 'MANUAL 检查订阅与覆写中是否另有 smart 策略组'
+fi

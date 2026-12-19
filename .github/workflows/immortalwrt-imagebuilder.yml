@@ -15,6 +15,10 @@ on:
         type: choice
         options: [build, plugins, release]
         default: build
+      reboot_matrix:
+        description: 在两个全新虚拟磁盘各热重启两次
+        type: boolean
+        default: false
       test_lucky_sdk:
         description: Build Lucky with the SDK to exercise the upstream APK fallback
         type: boolean
@@ -148,6 +152,9 @@ jobs:
           set -o pipefail
           python3 -u imagebuilder/reference-upgrade.py "$OUTPUT" 2>&1 | tee "$OUTPUT/reference-upgrade.log"
 
+      - name: 冷启动与热重启矩阵
+        if: always() && inputs.reboot_matrix && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success')
+        run: python3 -u imagebuilder/reboot.py "$OUTPUT"
       - name: 归档本地验收工具
         if: always()
         run: |

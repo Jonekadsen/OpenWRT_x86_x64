@@ -35,3 +35,7 @@
 先备份 /etc/openclash、/etc/config/openclash、实际核心目录和 Smart 模型。标准 Mihomo 的语法检查无法证明 Smart 策略和模型兼容。使用 Smart 的设备先在克隆恢复已校验的原核心与模型，确认权限、架构、配置校验、策略选择和本地连接，再决定切换。旧 FRPS 配置用 frps verify -c 检查，必要时在副本迁移到 TOML。
 
 克隆机用 sh accept.sh > /tmp/acceptance.txt 生成本地报告。PASS 仅表示所列探针通过，FAIL 需排查，SKIP 表示条件不足，MANUAL 表示需要人工操作。实体 WAN 切换前先断开原机，避免重复拨号和 MAC 冲突。逐一验证 DDNS、证书、转发、共享读写和 Netdata。回滚时关闭新机，恢复原系统盘、同一时间点的数据盘、OVMF 和网卡映射，再启动原机并检查拨号与服务。避免旧程序打开已迁移的唯一数据库副本。
+
+### Smart 兼容性
+
+用锁定的 1.19.34 运行带 type: smart、proxies: [DIRECT] 策略组的合成 YAML，校验明确返回 unsupported type: smart。OpenClash init 在 smart_enable=1 或 core_type=Smart 时检查版本中的 smart/oix 标识，找不到时可能尝试联网下载。升级前在断网克隆机停止 OpenClash 并关闭自动启动，单独保存 /etc/openclash/core/clash_meta、实际软链接目标、模型、策略组和校验值，若使用 /tmp 或外置目录须独立持久化。检查归档中包含所需文件，恢复已确认来源的原核心与模型，核对 SHA256 后再试运行原配置。无法恢复时回滚，避免静默换用标准核心。不要上传任何实际配置。
