@@ -72,6 +72,16 @@ else:
     if info:
         packages = dict(line.split(' - ',1) for line in next(out.glob('*.manifest')).read_text().splitlines() if line)
         audit(packages)
+        from build import checksum
+        trace = {'firmware_commit':info['commit'], 'test_commit':os.getenv('GITHUB_SHA'),
+                 'run':os.getenv('GITHUB_RUN_ID'), 'release':info['release'],
+                 'images':{key:checksum(out/info[key]) for key in ['raw_image','qemu_image']}}
+        (out/'provenance.json').write_text(json.dumps(trace,indent=2))
+        lucky = [item for item in read('plugins.json') if 'lucky' in item['name']]
+        checks = read('qemu-results.json').get('checks',{})
+        (out/'lucky-sdk.json').write_text(json.dumps({'trace':trace,'packages':lucky,
+            'sdk':len(lucky)==3 and all(item['provenance'].startswith('SDK ') for item in lucky),
+            'checks':{k:v for k,v in checks.items() if 'Lucky' in k}},indent=2))
         lines.extend([info['release'], info['kernel_abi'], f"原始镜像 {info['virtual_bytes']} 字节，共 {len(packages)} 包"])
         lines.extend(f'{p.name} {p.stat().st_size} 字节' for p in out.iterdir() if p.suffix in ['.gz','.qcow2'])
         lines.extend(f'{name} {packages.get(name)}' for name in ['luci-app-openclash','lucky','openlist','frps'])
