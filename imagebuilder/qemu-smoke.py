@@ -71,8 +71,11 @@ def smoke(console, results):
     check(console, results, 'SSH protocol banner on LAN',
           'port=$(uci -q get dropbear.@dropbear[0].Port || echo 22); '
           'pidof dropbear && (echo SSH-2.0-probe | nc 192.168.11.1 "$port" | head -1 | grep -q "^SSH-2.0-")')
-    check(console, results, 'WAN masquerading rule',
-          'nft list table inet fw4 | grep -w masquerade || { nft list ruleset; exit 1; }')
+    check(console, results, 'WAN IPv4 NAT',
+          'nft list chain inet fw4 srcnat | grep -Fq \'oifname "eth1" jump srcnat_wan\' && '
+          '(nft list chain inet fw4 srcnat_wan | grep -w masquerade || '
+          '{ nft list chain inet fw4 srcnat_wan | grep -F "ipv4 fullcone" && '
+          'nft list chain inet fw4 dstnat_wan | grep -F "ipv4 fullcone"; })')
     check(console, results, 'TProxy rule validation',
           'echo "table inet probe { chain pre { type filter hook prerouting priority mangle; '
           'meta l4proto tcp tproxy to :17890; }; }" | nft -c -f -')
