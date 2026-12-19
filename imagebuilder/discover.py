@@ -1,5 +1,7 @@
 """Read-only discovery. Stage candidates outside the checkout."""
 import copy
+import gzip
+from release_metadata import signed_metadata
 from feed_inventory import changes, inventory
 import json
 import os
@@ -56,7 +58,15 @@ def release(work):
     archive = download(TARGET_URL+'/'+name, work/name, digest)
     ib = work/'ib'
     unpack(archive, ib)
-    candidate = copy.deepcopy(RELEASE)
+    candidate = signed_metadata(ib,work,RELEASE['version'])
+    latest = max(report['stable'],key=lambda v:tuple(map(int,v.split('.'))))
+    if tuple(map(int,latest.split('.'))) > tuple(map(int,RELEASE['version'].split('.'))):
+        candidate = signed_metadata(ib,work/'next',latest)
+        snapshot = inventory(work/'next/imagebuilder',work/'next',candidate)
+        (out/'feed-inventory.json.gz').write_bytes(gzip.compress(json.dumps(snapshot,sort_keys=True).encode(),mtime=0))
+        (out/'candidate-release-lock.json').write_text(json.dumps(candidate,indent=2)+'\n')
+        report['upgrade'] = latest
+        return
     report['changed'] = []
     delta = {}
     for path, old in RELEASE['repositories'].items():
@@ -75,7 +85,6 @@ def release(work):
     abi = f"{kernel['version']}~{kernel['vermagic']}-r{kernel['release']}"
     fail_unless(abi == RELEASE['kernel'], 'Kernel ABI mismatch')
     if report['changed']:
-        import gzip
         (out/'feed-diff.json').write_text(json.dumps(delta, ensure_ascii=False, indent=2))
         snapshot = inventory(ib,work,candidate)
         (out/'feed-inventory.json.gz').write_bytes(gzip.compress(json.dumps(snapshot,sort_keys=True).encode(),mtime=0))

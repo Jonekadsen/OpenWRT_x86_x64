@@ -185,9 +185,12 @@ def install_plugins(work, ib, apk, output, force_sdk):
 
 def resolve_packages(ib, output, profile, installed):
     request = json.loads((HERE / 'owut-build.json').read_text())
-    for key in ('version', 'target', 'profile', 'filesystem'):
+    for key in ('target', 'profile', 'filesystem'):
         fail_unless(request[key] == RELEASE[key], f'Unexpected owut {key}')
-    fail_unless(request['version_code'] == RELEASE['revision'], 'Unexpected owut revision')
+    # Historical owut selections stay attached to the original release. All
+    # installed versions are resolved exclusively from the candidate's signed feeds.
+    fail_unless((request['version'],request['version_code']) == ('25.12.2','r38135-0c4cd0f9920a'),
+                'Unexpected historical owut export')
     fail_unless(request['rootfs_size_mb'] == RELEASE['rootfs_mib'], 'Unexpected owut rootfs size')
     make_info = run('make', '-s', 'info', cwd=ib, capture=True)
     (output / 'imagebuilder-info.txt').write_text(make_info)
