@@ -25,7 +25,10 @@ def audit(current):
     for name, version in diff['removed'].items():
         target = None
         status, reason, impact, action = '待确认', '目标依赖解析未选入', '依赖该组件的自定义脚本可能失效', '在克隆机检查调用方'
-        if name == 'opkg':
+        if name == 'luci-app-argon-config' and current.get('luci-theme-argon') == '3.1.4-r20261113':
+            target = 'luci-theme-argon'
+            status, reason, impact, action = '合并', '签名 LuCI 索引 5d6fad33 的 provides 明确声明', '配置入口由主题提供', '核实旧主题参数'
+        elif name == 'opkg':
             target = 'apk-openssl'
             status, reason, impact, action = '替代', '发行版切换 APK', 'IPK 安装脚本失效', '使用官方 APK'
         elif aliases.get(name) in current:
@@ -43,15 +46,20 @@ def audit(current):
             status, reason, impact, action = '功能缺口', '未纳入代理或 DNS 组件', '原有规则或协议可能不可用', '先确认用途并检查端口及防火墙冲突'
         rows.append([name, version, target, current.get(target), status, reason, impact, action])
     fields = ['旧包','旧版本','新包','新版本','状态','原因','影响','建议']
-    data = {'removed': [dict(zip(fields, row)) for row in rows], 'changes': diff}
+    focus = 'samba4-server netdata ddns-scripts luci-app-store luci-app-mosdns luci-app-nikki luci-app-ssr-plus luci-app-passwall luci-app-passwall2 luci-app-argon-config qemu-ga luci-app-diskman kmod-igb kmod-tun firewall4'.split()
+    focus += sorted(k for k in current if k.startswith(('kmod-usb','kmod-nft','kmod-crypto','kmod-drm')))
+    data = {'focus':{k:current.get(k) for k in focus}, 'removed': [dict(zip(fields, row)) for row in rows], 'changes': diff}
     md = ['# 软件包兼容性审计', '|'+ '|'.join(fields)+'|', '|'+ '---|'*8]
     md.extend('|'+'|'.join(x or '—' for x in row)+'|' for row in rows)
     for key in ['added','upgraded','downgraded','equivalent_versions']:
         md.extend(['', '## '+key, ''])
         md.extend(f'- {k} {v}' for k,v in diff[key].items())
     md.append('\nLucky 与 OpenList 中文翻译的 26.xxx 与 0.26xxx 使用不同版本格式，APK 排序降低，翻译内容新旧待确认。')
-    for name in 'samba4-server netdata ddns-scripts luci-app-store luci-app-mosdns luci-app-nikki luci-app-ssr-plus luci-app-passwall luci-app-passwall2 luci-app-argon-config qemu-ga luci-app-diskman kmod-igb kmod-tun firewall4'.split():
-        md.append(f'- {name} {current.get(name, "未安装")}')
+    for name in focus:
+        value = current.get(name, '未安装')
+        if name == 'luci-app-argon-config' and current.get('luci-theme-argon') == '3.1.4-r20261113':
+            value = '由 luci-theme-argon 提供'
+        md.append(f'- {name} {value}')
     (out/'package-compatibility-audit.md').write_text('\n'.join(md))
     (out/'package-compatibility-audit.json').write_text(json.dumps(data, ensure_ascii=False, indent=2))
 
