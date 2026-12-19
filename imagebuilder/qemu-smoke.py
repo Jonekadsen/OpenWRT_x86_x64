@@ -62,13 +62,18 @@ def smoke(console, results):
           'test "$(cat /sys/class/net/eth0/address)" = 52:54:00:11:01:01 && '
           'test "$(cat /sys/class/net/eth1/address)" = 52:54:00:11:01:02 && '
           'test -e /sys/class/net/br-lan/brif/eth0 && test "$(uci get network.wan.device)" = eth1')
-    check(console, results, 'DHCP, DNS, SSH and NAT',
-          'apk info -e dnsmasq-full && pidof dnsmasq && pidof dropbear && '
-          'grep -q ":0043 " /proc/net/udp && nslookup localhost 127.0.0.1 && '
+    check(console, results, 'DHCP listener on isolated LAN',
+          'apk info -e dnsmasq-full && pidof dnsmasq || exit 1; '
+          'for n in $(seq 1 25); do grep -q ":0043 " /proc/net/udp && exit 0; sleep 1; done; '
+          'logread | grep dnsmasq | tail -20; exit 1')
+    check(console, results, 'Local DNS resolution',
+          'nslookup localhost 127.0.0.1 | grep -F 127.0.0.1')
+    check(console, results, 'Dropbear listener and NAT',
+          'pidof dropbear && grep -q ":0016 .* 0A " /proc/net/tcp && '
           'nft list table inet fw4 | grep -q masquerade')
     check(console, results, 'TProxy rule validation',
           'echo "table inet probe { chain pre { type filter hook prerouting priority mangle; '
-          'meta l4proto tcp tproxy to :17890; } }" | nft -c -f -')
+          'meta l4proto tcp tproxy to :17890; }; }" | nft -c -f -')
     mihomo = '/etc/openclash/core/clash_meta'
     config = file_command('/tmp/migration-clash.yaml', 'mixed-port: 17890', 'mode: rule',
                           'external-controller: 127.0.0.1:19090', 'rules: ["MATCH,DIRECT"]')
@@ -147,7 +152,7 @@ def run_guest(image, serial_log, ovmf, exercise, *, disk=None, payload=None, no_
                      '-drive', f'if=pflash,format=raw,file={variables}',
                      '-drive', f'if=none,id=disk,format=qcow2,file={disk}',
                      '-device', 'virtio-blk-pci,drive=disk,bootindex=1',
-                     '-netdev', 'user,id=lan,restrict=on', '-device', 'virtio-net-pci,netdev=lan,mac=52:54:00:11:01:01,romfile=',
+                     '-netdev', 'hubport,id=lan,hubid=0', '-device', 'virtio-net-pci,netdev=lan,mac=52:54:00:11:01:01,romfile=',
                      '-netdev', 'user,id=wan,restrict=on', '-device', 'igb,netdev=wan,mac=52:54:00:11:01:02,romfile=']
         if no_reboot:
             arguments.append('-no-reboot')
