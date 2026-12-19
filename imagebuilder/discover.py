@@ -1,5 +1,6 @@
 """Read-only discovery. Stage candidates outside the checkout."""
 import copy
+import plugin_candidates
 import gzip
 from release_metadata import signed_metadata
 from feed_inventory import changes, inventory
@@ -134,5 +135,14 @@ if mode == 'plugins':
         with tempfile.TemporaryDirectory() as tmp:
             download(url,Path(tmp)/'core.gz',digest[7:])
         candidate['openclash']['core'] = [url,digest[7:]]
+    for name in ['openlist','lucky']:
+        try:
+            updated = copy.deepcopy(candidate[name])
+            getattr(plugin_candidates,name)(report, updated, fetch)
+            candidate[name] = updated
+        except Exception as error:
+            report['errors'].append(f'{name}: {error}')
+    (out/'plugins-update.json').write_text(json.dumps(report,ensure_ascii=False,indent=2))
+    fail_unless(not report['errors'],str(report['errors']))
     if candidate != PLUGINS:
         (out/'candidate-plugins-lock.json').write_text(json.dumps(candidate,indent=2)+'\n')
