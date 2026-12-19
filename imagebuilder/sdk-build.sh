@@ -6,7 +6,8 @@ sdk=$1
 incoming=$2
 output=$3
 export MIGRATION_APK_KEY=$4
-shift 4
+lucky_url=$5
+shift 5
 cd "$sdk"
 mkdir -p "$output" package/migration
 # Sign each SDK package as it is created, using the ImageBuilder's local key.
@@ -58,11 +59,14 @@ for plugin in "$@"; do
             ;;
         lucky)
             cp -a "$source_dir/lucky" "$source_dir/luci-app-lucky" package/migration/
-            tarball=lucky_3.8.1_Linux_x86_64.tar.gz
+            tarball=${lucky_url##*/}
+            [[ "$tarball" =~ ^lucky_([0-9]+[.][0-9]+[.][0-9]+)_Linux_x86_64[.]tar[.]gz$ ]]
+            version=${BASH_REMATCH[1]}
+            [[ "$lucky_url" == "https://release.66666.host/v$version/${version}_lucky/$tarball" ]]
             cp "$incoming/$tarball" dl/
             hash=$(sha256sum "$incoming/$tarball" | cut -d' ' -f1)
-            sed -i -e 's/^PKG_VERSION:=3.5.0$/PKG_VERSION:=3.8.1/' \
-                -e 's|^PKG_SOURCE_URL:=.*|PKG_SOURCE_URL:=https://release.66666.host/v3.8.1/3.8.1_lucky/|' \
+            sed -i -e "s/^PKG_VERSION:=.*/PKG_VERSION:=$version/" \
+                -e "s|^PKG_SOURCE_URL:=.*|PKG_SOURCE_URL:=${lucky_url%/*}/|" \
                 -e "s/^PKG_HASH:=skip$/PKG_HASH:=$hash/" package/migration/lucky/Makefile
             selected+=(lucky luci-app-lucky luci-i18n-lucky-zh-cn)
             recipes+=(lucky luci-app-lucky)

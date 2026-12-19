@@ -68,6 +68,13 @@ def smoke(console, results):
           'uci set lucky.@lucky[0].enabled=1 && '
           'uci set lucky.@lucky[0].configdir=/tmp/migration-lucky && /etc/init.d/lucky start && '
           'for n in $(seq 1 20); do pidof lucky && exit 0; sleep 1; done; exit 1')
+    check(console, results, 'Lucky ACL, menu and web after restart',
+          'test -s /usr/share/rpcd/acl.d/luci-app-lucky.json && '
+          'test -s /usr/share/luci/menu.d/luci-app-lucky.json && '
+          'test -x /usr/libexec/lucky-call && /etc/init.d/lucky restart || exit 1; '
+          'for n in $(seq 1 25); do /usr/libexec/lucky-call status | grep -qx true && '
+          'curl -fsS -m 2 http://127.0.0.1:16601/ -o /tmp/lucky.html && test -s /tmp/lucky.html && exit 0; '
+          'sleep 1; done; exit 1')
     check(console, results, 'OpenList HTTP service with fresh database',
           'openlist version && uci set openlist.@openlist[0].enabled=1 && '
           'uci set openlist.@openlist[0].data_dir=/tmp/migration-openlist && /etc/init.d/openlist start && '

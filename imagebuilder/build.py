@@ -22,7 +22,7 @@ PACKAGE_NAME = re.compile(r'[a-zA-Z0-9][a-zA-Z0-9+_.-]*')
 
 
 def run(*command, cwd=None, capture=False):
-    if 'RUNNER_TEMP' in os.environ and (command[:2] == ('make', 'image') or str(command[1:2][0] if len(command)>1 else "").endswith('sdk-build.sh')):
+    if 'RUNNER_TEMP' in os.environ and (command[:2] == ('make', 'image') or command[:2] == ('bash', HERE / 'sdk-build.sh')):
         phase = 'SDK' if command[0] == 'bash' else 'ImageBuilder'
         command = ('/usr/bin/time', '-a', '-o', Path(os.environ['RUNNER_TEMP']) / 'phase-times',
                    '-f', phase + ' %e 秒', *command)
@@ -160,7 +160,7 @@ def install_plugins(work, ib, apk, output, force_sdk):
             url, digest = lucky['binary']
             download(url, incoming / Path(url).name, digest)
         run('bash', HERE / 'sdk-build.sh', sdk, incoming, work / 'sdk-apks',
-            keys / 'local-private-key.pem', *sorted(sdk_groups))
+            keys / 'local-private-key.pem', lucky['binary'][0], *sorted(sdk_groups))
         sdk_keys = work / 'sdk-keys'
         sdk_keys.mkdir(exist_ok=True)
         sdk_public = sdk_keys / 'migration-sdk.pem'
