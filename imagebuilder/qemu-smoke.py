@@ -58,12 +58,28 @@ def smoke(console, results):
           'test "$status" = 403 && grep -iq "^X-LuCI-Login-Required: yes" /tmp/luci.headers && '
           'grep -q luci_username /tmp/luci.html && exit 0; sleep 1; done; '
           'echo "LuCI returned HTTP $status"; exit 1')
+    check(console, results, 'Stable MAC and interface mapping',
+          'test "$(cat /sys/class/net/eth0/address)" = 52:54:00:11:01:01 && '
+          'test "$(cat /sys/class/net/eth1/address)" = 52:54:00:11:01:02 && '
+          'test -e /sys/class/net/br-lan/brif/eth0 && test "$(uci get network.wan.device)" = eth1')
+    check(console, results, 'DHCP, DNS, SSH and NAT',
+          'apk info -e dnsmasq-full && pidof dnsmasq && pidof dropbear && '
+          'grep -q ":0043 " /proc/net/udp && nslookup localhost 127.0.0.1 && '
+          'nft list table inet fw4 | grep -q masquerade')
+    check(console, results, 'TProxy rule validation',
+          'echo "table inet probe { chain pre { type filter hook prerouting priority mangle; '
+          'meta l4proto tcp tproxy to :17890; } }" | nft -c -f -')
     mihomo = '/etc/openclash/core/clash_meta'
     config = file_command('/tmp/migration-clash.yaml', 'mixed-port: 17890', 'mode: rule',
                           'external-controller: 127.0.0.1:19090', 'rules: ["MATCH,DIRECT"]')
     check(console, results, 'OpenClash LuCI, init and Mihomo configuration',
           f'apk info -e luci-app-openclash && sh -n /etc/init.d/openclash && {config} && '
           f'{mihomo} -v && {mihomo} -t -d /tmp/migration-clash -f /tmp/migration-clash.yaml')
+    check(console, results, 'Mihomo local proxy connection',
+          f'{mihomo} -d /tmp/migration-clash -f /tmp/migration-clash.yaml >/tmp/core.log 2>&1 & '
+          'core=$!; for n in $(seq 1 15); do '
+          'curl --noproxy "" -fsS -m 2 -x http://127.0.0.1:17890 http://192.168.11.1/ -o /tmp/proxy.html && '
+          'test -s /tmp/proxy.html && { kill "$core"; exit 0; }; sleep 1; done; kill "$core"; exit 1')
     check(console, results, 'Lucky procd service',
           'uci set lucky.@lucky[0].enabled=1 && '
           'uci set lucky.@lucky[0].configdir=/tmp/migration-lucky && /etc/init.d/lucky start && '
@@ -80,12 +96,20 @@ def smoke(console, results):
           'uci set openlist.@openlist[0].data_dir=/tmp/migration-openlist && /etc/init.d/openlist start && '
           'for n in $(seq 1 30); do wget -q -T 2 -O /dev/null http://127.0.0.1:5244/ && exit 0; '
           'sleep 1; done; exit 1')
-    config = file_command('/tmp/migration-frps.toml', 'bindAddr = "127.0.0.1"', 'bindPort = 17000')
+    config = file_command('/tmp/migration-frps.toml', 'bindAddr = "127.0.0.1"', 'bindPort = 17000',
+                          'proxyBindAddr = "127.0.0.1"', 'auth.token = "isolated-test"')
     check(console, results, 'FRPS configuration and TCP listener',
           f'{config} && frps verify -c /tmp/migration-frps.toml && '
           'frps -c /tmp/migration-frps.toml >/tmp/migration-frps.log 2>&1 & '
           'for n in $(seq 1 20); do grep -q "0100007F:4268.* 0A " /proc/net/tcp && exit 0; '
           'sleep 1; done; cat /tmp/migration-frps.log; exit 1')
+    client = file_command('/tmp/client.toml', 'serverAddr = "127.0.0.1"', 'serverPort = 17000',
+                          'auth.token = "isolated-test"', '[[proxies]]', 'name = "web"', 'type = "tcp"',
+                          'localIP = "127.0.0.1"', 'localPort = 5244', 'remotePort = 17001')
+    check(console, results, 'Authenticated FRPC to OpenList over FRPS',
+          f'{client} && frpc -c /tmp/client.toml >/tmp/client.log 2>&1 & '
+          'for n in $(seq 1 20); do curl -fsS -m 2 http://127.0.0.1:17001/ -o /tmp/forward.html && '
+          'test -s /tmp/forward.html && exit 0; sleep 1; done; cat /tmp/client.log; exit 1')
     check(console, results, 'Prepare saved configuration on disposable disk',
           'uci revert lucky; uci revert openlist; '
           'uci set network.lan.ipaddr=192.168.76.1 && uci set network.globals.ula_prefix=fd76:11:22::/48 && '
@@ -123,8 +147,8 @@ def run_guest(image, serial_log, ovmf, exercise, *, disk=None, payload=None, no_
                      '-drive', f'if=pflash,format=raw,file={variables}',
                      '-drive', f'if=none,id=disk,format=qcow2,file={disk}',
                      '-device', 'virtio-blk-pci,drive=disk,bootindex=1',
-                     '-netdev', 'user,id=lan,restrict=on', '-device', 'virtio-net-pci,netdev=lan,romfile=',
-                     '-netdev', 'user,id=wan,restrict=on', '-device', 'igb,netdev=wan,romfile=']
+                     '-netdev', 'user,id=lan,restrict=on', '-device', 'virtio-net-pci,netdev=lan,mac=52:54:00:11:01:01,romfile=',
+                     '-netdev', 'user,id=wan,restrict=on', '-device', 'igb,netdev=wan,mac=52:54:00:11:01:02,romfile=']
         if no_reboot:
             arguments.append('-no-reboot')
         if payload is not None:

@@ -34,6 +34,13 @@ def upgrade(console, results, candidate, digest):
                'uci set system.@system[0].hostname=Preserved && uci set luci.main.mediaurlbase=/luci-static/bootstrap && '
                'uci commit && sync')
     fail_unless(all(outcome == 'pass' for outcome in results.values()), 'Synthetic configuration could not be saved')
+    QEMU.check(console, results, 'Archive synthetic service data',
+               'mkdir -p /etc/config/lucky.daji /etc/openclash/custom /etc/openlist && '
+               'for d in /etc/config/lucky.daji /etc/openclash/custom /etc/openlist; do '
+               'echo migration-probe > "$d/fixture.txt" && echo "$d/" >> /etc/sysupgrade.conf || exit 1; done; '
+               'echo "bindPort = 17000" > /etc/config/frps-test.toml && '
+               'sysupgrade -l >/tmp/backup-list && grep -q lucky.daji/fixture.txt /tmp/backup-list')
+    fail_unless(all(value == 'pass' for value in results.values()), 'Backup preflight failed')
     console.sendline('sysupgrade /tmp/candidate.img.gz')
     console.expect(pexpect.EOF, timeout=240)
 
@@ -49,6 +56,10 @@ def check_upgraded_guest(console, results):
                'test "$(uci get network.globals.ula_prefix)" = fd76:11:22::/48 && '
                'test "$(uci get system.@system[0].hostname)" = Preserved && '
                'test "$(uci get luci.main.mediaurlbase)" = /luci-static/bootstrap')
+    QEMU.check(console, results, 'Restored service files and FRPS validation',
+               'for d in /etc/config/lucky.daji /etc/openclash/custom /etc/openlist; do '
+               'grep -qx migration-probe "$d/fixture.txt" || exit 1; done; '
+               'frps verify -c /etc/config/frps-test.toml')
     QEMU.check(console, results, 'Core services in the upgraded APK database',
                'for pkg in luci-app-openclash lucky openlist frps; do apk info -e "$pkg" || exit 1; done')
 
