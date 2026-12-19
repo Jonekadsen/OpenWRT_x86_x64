@@ -22,6 +22,10 @@ PACKAGE_NAME = re.compile(r'[a-zA-Z0-9][a-zA-Z0-9+_.-]*')
 
 
 def run(*command, cwd=None, capture=False):
+    if 'RUNNER_TEMP' in os.environ and (command[:2] == ('make', 'image') or str(command[1:2][0] if len(command)>1 else "").endswith('sdk-build.sh')):
+        phase = 'SDK' if command[0] == 'bash' else 'ImageBuilder'
+        command = ('/usr/bin/time', '-a', '-o', Path(os.environ['RUNNER_TEMP']) / 'phase-times',
+                   '-f', phase + ' %e 秒', *command)
     return subprocess.run(command, cwd=cwd, check=True, text=True,
                           stdout=subprocess.PIPE if capture else None).stdout
 

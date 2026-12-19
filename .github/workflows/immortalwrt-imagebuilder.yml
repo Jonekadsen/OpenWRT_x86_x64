@@ -31,6 +31,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: 构建服务器
+        run: python3 imagebuilder/report.py start
+
       - name: Install build and test dependencies
         run: |
           sudo apt-get update
@@ -87,13 +90,19 @@ jobs:
       - name: Boot and test the image in isolated UEFI QEMU
         run: |
           set -o pipefail
-          python3 -u imagebuilder/qemu-smoke.py "$OUTPUT" 2>&1 | tee "$OUTPUT/qemu-test.log"
+          /usr/bin/time -a -o "$RUNNER_TEMP/phase-times" -f "QEMU %e 秒" python3 -u imagebuilder/qemu-smoke.py "$OUTPUT" 2>&1 | tee "$OUTPUT/qemu-test.log"
 
       - name: Test sysupgrade of a disposable copy of the original release
         if: inputs.test_reference_upgrade
         run: |
           set -o pipefail
           python3 -u imagebuilder/reference-upgrade.py "$OUTPUT" 2>&1 | tee "$OUTPUT/reference-upgrade.log"
+
+      - name: 中文构建报告与兼容性审计
+        if: always()
+        env:
+          RESULT: ${{ job.status }}
+        run: python3 imagebuilder/report.py end
 
       - name: Package checksums
         if: always() && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success')
