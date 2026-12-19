@@ -59,8 +59,10 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git switch -c "$branch"
           cp reports/candidate-release-lock.json "$lock"
+          cp reports/feed-inventory.json.gz imagebuilder/
+          git add imagebuilder/feed-inventory.json.gz
           git diff --quiet -- "$lock" && exit 0
-          git commit -m "Validate release update in run $GITHUB_RUN_ID" -- "$lock"
+          git commit -m "Validate release update in run $GITHUB_RUN_ID" -- "$lock" imagebuilder/feed-inventory.json.gz
           if git ls-remote --exit-code --heads origin "$branch"; then
             git fetch origin "$branch:refs/remotes/origin/$branch"
             git diff --quiet "origin/$branch" HEAD -- "$lock" && exit 0

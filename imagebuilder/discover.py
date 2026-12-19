@@ -1,5 +1,6 @@
 """Read-only discovery. Stage candidates outside the checkout."""
 import copy
+from feed_inventory import changes, inventory
 import json
 import os
 import re
@@ -48,16 +49,27 @@ def release(work):
     unpack(archive, ib)
     candidate = copy.deepcopy(RELEASE)
     report['changed'] = []
+    delta = {}
     for path, old in RELEASE['repositories'].items():
         index = download(RELEASE['base_url']+'/'+path+'/packages.adb', work/path/'packages.adb')
         run(ib/'staging_dir/host/bin/apk','--keys-dir',ib/'keys','verify',index)
         new = checksum(index)
         if new != old:
+            apk = ib/'staging_dir/host/bin/apk'
+            dump = run(apk,'--keys-dir',ib/'keys','adbdump',index,capture=True)
+            delta[path] = changes(apk,path,old,dump)
             report['changed'].append(path)
             candidate['repositories'][path] = new
     for name, digest in RELEASE['release_metadata'].items():
         download(TARGET_URL+'/'+name, work/name, digest)
+    kernel = json.loads((work/'profiles.json').read_text())['linux_kernel']
+    abi = f"{kernel['version']}~{kernel['vermagic']}-r{kernel['release']}"
+    fail_unless(abi == RELEASE['kernel'], 'Kernel ABI mismatch')
     if report['changed']:
+        import gzip
+        (out/'feed-diff.json').write_text(json.dumps(delta, ensure_ascii=False, indent=2))
+        snapshot = inventory(ib,work,candidate)
+        (out/'feed-inventory.json.gz').write_bytes(gzip.compress(json.dumps(snapshot,sort_keys=True).encode(),mtime=0))
         (out/'candidate-release-lock.json').write_text(json.dumps(candidate,indent=2)+'\n')
 
 
