@@ -37,7 +37,16 @@ def plugins():
                         if a['name'].endswith('.apk') or 'x86_64' in a['name'] or 'linux-amd64-compatible-' in a['name']]}
         except Exception as error:
             errors.append(str(error))
-    report['Lucky'] = sorted(set(re.findall(r'v[0-9]+[.][0-9]+[.][0-9]+', fetch('https://release.66666.host/'))))
+    site = fetch('https://release.66666.host/')
+    versions = re.findall(r'href="[.]/(v[0-9]+[.][0-9]+[.][0-9]+[A-Za-z0-9.-]*)/"', site)
+    fail_unless(versions, 'Lucky release listing changed')
+    report['Lucky'] = {'stable':[v for v in versions if v[-1].isdigit() and v.count('.')==2 and v[1:].replace('.','').isdigit()],
+                       'all':versions}
+    sha = json.loads(fetch('https://api.github.com/repos/vernesong/OpenClash/commits/dev'))['sha']
+    fail_unless(re.fullmatch('[a-f0-9]{40}',sha), 'Invalid dev commit')
+    recipe = fetch(f'https://raw.githubusercontent.com/vernesong/OpenClash/{sha}/luci-app-openclash/Makefile')
+    dev = re.search(r'^PKG_VERSION:=(\d+\.\d+\.\d+)$', recipe, re.M)[1]
+    report['openclash-dev'] = {'sha':sha,'version':dev}
     report['locked'] = {k:v['minimum'] for k,v in PLUGINS.items()}
 
 
@@ -100,12 +109,21 @@ if mode == 'plugins':
     def version(value):
         fail_unless(re.fullmatch(r'v\d+\.\d+\.\d+', value), 'Invalid release tag')
         return tuple(map(int, value[1:].split('.')))
+    candidate = copy.deepcopy(PLUGINS)
+    dev = report['openclash-dev']
+    minimum = candidate['openclash']['minimum']
+    if version('v'+dev['version']) > version('v'+minimum['luci-app-openclash']):
+        source = 'https://codeload.github.com/vernesong/OpenClash/tar.gz/'+dev['sha']
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = download(source,Path(tmp)/'source.tar.gz')
+            candidate['openclash']['source'] = [source,checksum(archive)]
+            minimum['luci-app-openclash'] = dev['version']
     if version(tag) > version(old):
         url = core.replace(old,tag)
         digest = dict(stable['assets'])[url.split('/')[-1]]
         fail_unless(digest and re.fullmatch('sha256:[a-f0-9]{64}',digest), 'Missing GitHub asset digest')
         with tempfile.TemporaryDirectory() as tmp:
             download(url,Path(tmp)/'core.gz',digest[7:])
-        candidate = copy.deepcopy(PLUGINS)
         candidate['openclash']['core'] = [url,digest[7:]]
+    if candidate != PLUGINS:
         (out/'candidate-plugins-lock.json').write_text(json.dumps(candidate,indent=2)+'\n')
