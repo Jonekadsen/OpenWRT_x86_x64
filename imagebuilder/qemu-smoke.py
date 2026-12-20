@@ -274,7 +274,7 @@ def run_guest(image, serial_log, ovmf, exercise, *, disk=None, payload=None, no_
                 print(f'QEMU console ended or timed out after {len(results) - 1} checks', flush=True)
             finally:
                 console.close(force=True)
-    if exercise in (smoke, check_preserved_config):
+    if exercise in (smoke, check_preserved_config) or serial_log.name == 'reference-after-upgrade-serial.log':
         text = serial_log.read_text(errors='replace')
         errors = re.findall(r'kmodloader: failed to open .*?\.ko|mount_root: failed to launch kmodloader', text)
         results['Module scan ' + serial_log.stem] = 'fail' if errors else 'pass'

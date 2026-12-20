@@ -33,7 +33,10 @@ output = Path(sys.argv[1]).resolve()
 ovmf = Path(sys.argv[2]) if len(sys.argv)>2 else Path('/usr/share/OVMF')
 image, = output.glob('*squashfs-combined-efi.qcow2')
 kvm = os.access('/dev/kvm',os.R_OK | os.W_OK)
-modes = ['tcg', 'kvm' if kvm else 'tcg,thread=single']
+# Recheck the same four-vCPU guest with serialized TCG translation on replay.
+# Retain multithreaded TCG for normal builds and keep both logs for diagnosis.
+modes = ['tcg,thread=single' if kvm and os.getenv('SERIAL_TCG') == 'true' else 'tcg',
+         'kvm' if kvm else 'tcg,thread=single']
 results = {'qemu':run('qemu-system-x86_64','--version',capture=True),'checks':{},
            'qcow2_sha256':checksum(image),'kvm':kvm,'machine':'q35','disk':'virtio-blk-pci',
            'ovmf':{f.name:checksum(f) for f in ovmf.glob('OVMF_*4M.fd')}}

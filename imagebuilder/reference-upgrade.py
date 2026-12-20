@@ -54,8 +54,20 @@ def upgrade(console, results, candidate, digest):
     QEMU.check(console, results, 'Prepare consistent legacy SQLite fixture',
                'base64 -d /tmp/fixture.b64 | gzip -dc > /etc/openlist/data.db && sync')
     fail_unless(all(value == 'pass' for value in results.values()), 'Database transfer failed')
+    # BusyBox cron consumes cron.update asynchronously. Back up only after
+    # initial service startup, then verify the actual tar member before flashing.
+    QEMU.check(console, results, 'Wait for busybox cron to consume transient updates',
+               'for i in $(seq 1 50); do pidof crond >/dev/null && test ! -e /etc/crontabs/cron.update && '
+               'sleep 2 && test ! -e /etc/crontabs/cron.update && exit 0; sleep 1; done; exit 1')
+    QEMU.check(console, results, 'Verify Cron and SQLite in sysupgrade backup',
+               'echo "17 4 * * 1 /bin/true # pve-test" >> /etc/crontabs/root && '
+               'sysupgrade -b /tmp/backup-test.tar.gz && tar -tzf /tmp/backup-test.tar.gz >/tmp/members && '
+               'grep -q "etc/crontabs/root$" /tmp/members && grep -q "etc/openlist/data.db$" /tmp/members && '
+               '! grep -E "(cron.update|lib/modules/|overlay/)" /tmp/members')
+    fail_unless(all(v == 'pass' for v in results.values()), 'Source backup check failed')
     console.sendline('sysupgrade /tmp/candidate.img.gz')
-    console.expect(pexpect.EOF, timeout=240)
+    outcome = console.expect([pexpect.EOF, 'Failed to create the configuration backup'], timeout=240)
+    fail_unless(outcome == 0, 'Source firmware could not create backup')
 
 
 def check_upgraded_guest(console, results):
@@ -94,6 +106,8 @@ def check_upgraded_guest(console, results):
         QEMU.check(console, results, 'OpenList SQLite integrity and records ' + action,
                    'test "$(sqlite3 /etc/openlist/data.db "pragma integrity_check; select username from x_users where id=81; '
                    'select mount_path from x_storages where id=81;" | xargs)" = "ok migration_fixture /migration-fixture"')
+    QEMU.check(console, results, 'Restored Cron task',
+               'grep -Fq "/bin/true # pve-test" /etc/crontabs/root')
     QEMU.module_checks(console, results)
     QEMU.check(console, results, 'Core services in the upgraded APK database',
                'for pkg in luci-app-openclash lucky openlist frps; do apk info -e "$pkg" || exit 1; done')

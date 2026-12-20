@@ -166,6 +166,8 @@ jobs:
           python3 -u imagebuilder/reference-upgrade.py "$OUTPUT" 2>&1 | tee "$OUTPUT/reference-upgrade.log"
 
       - name: 冷启动与热重启矩阵
+        env:
+          SERIAL_TCG: ${{ inputs.retest_run_id != '' }}
         if: always() && inputs.reboot_matrix && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success')
         run: |
           if [[ -c /dev/kvm ]] && getent group kvm; then
