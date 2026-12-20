@@ -84,6 +84,7 @@ else:
         trace = {'firmware_commit':info['commit'], 'test_commit':os.getenv('GITHUB_SHA'),
                  'run':os.getenv('GITHUB_RUN_ID'), 'release':info['release'],
                  'images':{key:checksum(out/info[key]) for key in ['raw_image','qemu_image']}}
+        lines.extend(f"{info[key]} SHA256 {value}" for key,value in trace['images'].items())
         (out/'provenance.json').write_text(json.dumps(trace,indent=2))
         lucky = [item for item in read('plugins.json') if 'lucky' in item['name']]
         checks = read('qemu-results.json').get('checks',{})
