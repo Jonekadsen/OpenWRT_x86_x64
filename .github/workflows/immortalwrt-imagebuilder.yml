@@ -151,6 +151,9 @@ jobs:
           python3 -u imagebuilder/build.py "$RUNNER_TEMP/immortalwrt" "$OUTPUT" "${options[@]}" 2>&1 | tee "$OUTPUT/build.log"
           date -u +%FT%TZ > "$OUTPUT/build-completed-at.txt"
 
+      - name: 对比 PVE 体积基线与软件包增量
+        run: python3 imagebuilder/volume.py "$OUTPUT"
+
       - name: Boot and test the image in isolated UEFI QEMU
         run: |
           set -o pipefail
