@@ -44,7 +44,12 @@ for plugin in "$@"; do
             recipe=package/migration/luci-app-openclash
             sed -i 's/^\s*PKGARCH:=.*$/\tPKGARCH:=$(ARCH_PACKAGES)/' "$recipe/Makefile"
             mkdir -p "$recipe/root/etc/openclash/core"
-            if [[ "$CORE_MODE" == Smart ]]; then
+            if [[ "$CORE_MODE" == Developer ]]; then
+                tar -xOzf "$incoming/developer.tar.gz" clash > "$recipe/root/etc/openclash/core/clash_meta"
+                sed -i "s/option release_branch 'master'/option release_branch 'dev'/" "$recipe/root/etc/config/openclash"
+                sed -i 's/CORE_ARCH="linux-amd64-v1"/CORE_ARCH="linux-amd64-v3"/' "$recipe/root/etc/uci-defaults/luci-openclash"
+                grep -q 'CORE_ARCH="linux-amd64-v3"' "$recipe/root/etc/uci-defaults/luci-openclash"
+            elif [[ "$CORE_MODE" == Smart ]]; then
                 tar -xOzf "$incoming/smart.tar.gz" clash > "$recipe/root/etc/openclash/core/clash_meta"
                 install -m644 "$incoming/Model.bin" "$recipe/root/etc/openclash/Model.bin"
                 sed -i "s/option smart_enable '0'/option smart_enable '1'/" "$recipe/root/etc/config/openclash"

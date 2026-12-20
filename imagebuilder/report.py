@@ -21,11 +21,14 @@ def audit(current):
     diff = read('migration-diff.json')
     aliases = dict(zip('libblobmsg-json20240329 libjson-script20240329 libruby3.3 libubox20240329 libubus20250102'.split(),
                        'libblobmsg-json20260213 libjson-script20260213 libruby3.4 libubox20260213 libubus20251202'.split()))
+    excluded = set(read('package-policy.json').get('excluded', []))
     rows = []
     for name, version in diff['removed'].items():
         target = None
         status, reason, impact, action = '待确认', '目标依赖解析未选入', '依赖该组件的自定义脚本可能失效', '在克隆机检查调用方'
-        if name == 'luci-app-argon-config' and current.get('luci-theme-argon') == '3.1.4-r20261113':
+        if name in excluded or name == 'luci-i18n-modem-zh-cn':
+            status, reason, impact, action = '用户排除', '移除蜂窝网络和 WireGuard 组件', '相关接口不可用', '升级前检查旧接口和路由'
+        elif name == 'luci-app-argon-config' and current.get('luci-theme-argon') == '3.1.4-r20261113':
             target = 'luci-theme-argon'
             status, reason, impact, action = '合并', '签名 LuCI 索引 5d6fad33 的 provides 明确声明', '配置入口由主题提供', '核实旧主题参数'
         elif name == 'opkg':

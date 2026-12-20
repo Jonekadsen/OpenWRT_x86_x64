@@ -91,7 +91,19 @@ def smoke(console, results):
           'echo "table inet probe { chain pre { type filter hook prerouting priority mangle; '
           'meta l4proto tcp tproxy to :17890; }; }" | nft -c -f -')
     mihomo = '/etc/openclash/core/clash_meta'
-    smart = json.loads((Path(sys.argv[1])/'core.json').read_text())['mode'] == 'Smart'
+    core_info = json.loads((Path(sys.argv[1])/'core.json').read_text())
+    smart = core_info['mode'] == 'Smart'
+    check(console, results, 'Chinese attended upgrade and no cellular or WireGuard menus',
+          'apk info -e luci-i18n-attendedsysupgrade-zh-cn && '
+          'ls /usr/lib/lua/luci/i18n/attendedsysupgrade.zh*.lmo && '
+          'for p in modemmanager wireguard; do test ! -e /usr/share/luci/menu.d/luci-proto-$p.json && '
+          'test ! -e /www/luci-static/resources/view/$p/status.js || exit 1; done')
+    if core_info['mode'] == 'Developer':
+        check(console, results, 'OpenClash Developer amd64-v3 and alpha version',
+              'test "$(uci get openclash.config.core_version)" = linux-amd64-v3 && '
+              'test "$(uci get openclash.config.release_branch)" = dev && '
+              'test "$(uci get openclash.config.smart_enable)" = 0 && '
+              f'{mihomo} -v | grep -F {shlex.quote(core_info["version"])}')
     rules = ['rules: ["MATCH,DIRECT"]']
     if smart:
         check(console, results, 'Smart binary and model',

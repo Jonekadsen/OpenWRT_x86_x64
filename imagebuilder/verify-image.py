@@ -64,7 +64,12 @@ def report(apk, output, current):
         if current.get(plugin['name']) != plugin['version']:
             missing.append(f'{plugin["name"]}={plugin["version"]} (resolved plugin APK)')
     explicit = json.loads((output / 'package-selection.json').read_text())['explicit_removals']
-    unexpected = sorted(set(explicit) & current.keys())
+    excluded = set(POLICY['excluded'])
+    for name in current:
+        if name.startswith('luci-i18n-') and any(part in name for part in
+                ('wireguard','modem','quectel','wwan','-3g-','-mbim-','-qmi-','-ncm-','-unet-')):
+            excluded.add(name)
+    unexpected = sorted((set(explicit) | excluded) & current.keys())
     delta = {
         'baseline_count': len(previous), 'image_count': len(current),
         'added': {name: current[name] for name in sorted(added)},

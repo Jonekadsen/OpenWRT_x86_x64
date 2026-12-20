@@ -23,6 +23,13 @@
         "https://github.com/vernesong/mihomo/releases/download/LightGBM-Model/Model.bin",
         "23633022a815fb34e510befe1c176ba50af3ced48f08b172454f4cd6b8327788"
       ]
+    },
+    "developer": {
+      "version": "alpha-gaf0c8cd",
+      "archive": [
+        "https://raw.githubusercontent.com/vernesong/OpenClash/b39bb7f427773b2058e2458b05d2903165150a09/dev/meta/clash-linux-amd64-v3.tar.gz",
+        "433834b3856d02e683ffe123390150c27f42c8dbd0ec89a5c6cb93d5a827f495"
+      ]
     }
   },
   "lucky": {

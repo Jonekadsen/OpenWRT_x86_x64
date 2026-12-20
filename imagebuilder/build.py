@@ -151,10 +151,14 @@ def install_plugins(work, ib, apk, output, force_sdk):
             url, digest = PLUGINS[group]['source']
             download(url, incoming / f'{group}-source.tar.gz', digest)
         if 'openclash' in sdk_groups:
-            mode = os.getenv('CORE_MODE') or 'Smart'
-            fail_unless(mode in ('Smart','Standard'), 'Unknown core')
+            mode = os.getenv('CORE_MODE') or 'Developer'
+            fail_unless(mode in ('Developer','Smart','Standard'), 'Unknown core')
             smart = PLUGINS['openclash']['smart']
-            if mode == 'Smart':
+            developer = PLUGINS['openclash']['developer']
+            if mode == 'Developer':
+                url, digest = developer['archive']
+                download(url, incoming/'developer.tar.gz',digest)
+            elif mode == 'Smart':
                 url, digest = smart['archive']
                 download(url, incoming/'smart.tar.gz',digest)
                 model, model_hash = smart['model']
@@ -164,7 +168,7 @@ def install_plugins(work, ib, apk, output, force_sdk):
                 download(url,incoming/'mihomo.gz',digest)
             os.environ['CORE_MODE'] = mode
             (output/'core.json').write_text(json.dumps({'mode':mode,'url':url,'sha256':digest,
-                'version':smart['version'] if mode=='Smart' else url.split('/')[-2]},indent=2))
+                'version':developer['version'] if mode=='Developer' else smart['version'] if mode=='Smart' else url.split('/')[-2]},indent=2))
         if 'openlist' in sdk_groups:
             url, digest = openlist['go_host']
             download(url, incoming / 'go-openlist.tar.gz', digest)
@@ -222,7 +226,9 @@ def resolve_packages(ib, output, profile, installed):
     # top-level packages, so retain the target defaults unless a replacement is reviewed.
     selected = additions | defaults | required | {'kernel'}
     replacements = {old for old, new in POLICY['replacements'].items() if new in selected}
-    negatives = explicit | replacements
+    excluded = set(POLICY['excluded'])
+    fail_unless(not excluded & required, 'Required and excluded packages overlap')
+    negatives = explicit | replacements | (excluded & selected)
     fail_unless(not (negatives & required), f'Request removes required packages: {sorted(negatives & required)}')
     fail_unless(not (explicit & additions), f'Conflicting owut entries: {sorted(explicit & additions)}')
     positive = selected - negatives
@@ -231,7 +237,7 @@ def resolve_packages(ib, output, profile, installed):
     (output / 'package-selection.json').write_text(json.dumps({
         'owut_diff_packages': request['diff_packages'], 'owut_versions': requested,
         'asu_implied_default_removals': sorted(implied), 'explicit_removals': sorted(explicit),
-        'applied_removals': sorted(negatives), 'retained_defaults': sorted(implied - negatives),
+        'policy_exclusions': sorted(excluded), 'applied_removals': sorted(negatives), 'retained_defaults': sorted(implied - negatives),
         'selected_packages': sorted(positive), 'plugin_versions': installed,
     }, indent=2) + '\n')
     return constraints

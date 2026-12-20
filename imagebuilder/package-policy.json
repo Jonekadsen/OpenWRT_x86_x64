@@ -4,7 +4,17 @@
     "frps", "luci-app-frps", "fstools", "kmod-e1000e", "kmod-fs-vfat", "kmod-igb", "kmod-nft-core",
     "kmod-nft-socket", "kmod-nft-tproxy", "kmod-ppp", "kmod-pppoe", "kmod-pppox", "kmod-tun",
     "luci", "luci-compat", "luci-theme-argon", "netifd", "nftables-json", "odhcp6c", "odhcpd-ipv6only",
-    "sqlite3-cli", "ppp", "ppp-mod-pppoe", "uci", "uhttpd"
+    "luci-app-attendedsysupgrade", "luci-i18n-attendedsysupgrade-zh-cn", "sqlite3-cli", "ppp", "ppp-mod-pppoe", "uci", "uhttpd"
+  ],
+  "excluded": [
+    "kmod-wireguard", "wireguard-tools", "luci-proto-wireguard", "luci-app-wireguard",
+    "unetd", "unet-cli", "luci-proto-unet", "luci-app-modem", "luci-app-hypermodem",
+    "luci-proto-3g", "luci-proto-mbim", "luci-proto-modemmanager", "luci-proto-qmi", "luci-proto-quectel",
+    "luci-proto-ncm", "modemmanager", "comgt", "chat", "wwan", "umbim", "uqmi", "quectel-cm",
+    "libmbim", "libqmi", "libqrtr-glib", "sms-tool", "kmod-pcie_mhi", "kmod-usb-acm",
+    "kmod-usb-wdm", "kmod-usb-serial-option", "kmod-usb-serial-qualcomm", "kmod-usb-serial-wwan",
+    "kmod-usb-net-cdc-mbim", "kmod-usb-net-huawei-cdc-ncm", "kmod-usb-net-sierrawireless",
+    "kmod-usb-net-qmi-wwan", "kmod-usb-net-qmi-wwan-fibocom", "kmod-usb-net-qmi-wwan-quectel"
   ],
   "replacements": {
     "dnsmasq": "dnsmasq-full",
