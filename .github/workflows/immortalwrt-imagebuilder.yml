@@ -45,7 +45,8 @@ jobs:
             test -c /dev/kvm
             ls -l /dev/kvm
             getent group kvm
-            sudo -u "$USER" -g kvm env ACCEL=kvm python3 -u imagebuilder/reboot.py out
+            sudo usermod -aG kvm "$USER"
+            sg kvm -c "python3 -u imagebuilder/reboot.py out"
             exit 0
           fi
           python3 -u imagebuilder/reboot.py out
