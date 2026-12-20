@@ -58,3 +58,37 @@ class WeeklyTests(unittest.TestCase):
         self.assertEqual(title,'2026年12月20日')
         for field in ('📥 固件下载','源码提交','0c4cd0f','6.12.103','2026-12-20 10:29 UTC'):
             self.assertIn(field,notes)
+
+    def test_two_images_only(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,
+                GITHUB_REF='refs/heads/main', GITHUB_RUN_ID='1', GITHUB_SHA='commit'):
+            old = os.getcwd()
+            self.addCleanup(os.chdir, old)
+            os.chdir(tmp)
+            folder = Path('firmware-output')
+            folder.mkdir()
+            stem = 'immortalwrt-25.12.2-x86-64-generic-squashfs-combined-efi'
+            images = [folder/(stem+ext) for ext in ('.img.gz','.qcow2')]
+            for p in images:
+                p.write_text(p.name)
+            sha, disk = map(weekly.digest, images)
+            for name, value in {
+                'build-info':dict(commit='commit',release='25.12.2',revision='r1-abcdef0',
+                                  kernel_abi='6.12.103~abc',qemu_image=images[1].name),
+                'provenance':dict(run='1',images=dict(raw_image=sha,qemu_image=disk),firmware_commit='commit'),
+                'qemu-results':dict(checks=dict(boot='pass')),
+                'reference-upgrade':dict(checks=dict(upgrade='pass'),target_sha256=sha),
+                'migration-diff':dict(missing_required=[],unexpected_explicit_removals=[],downgraded={})
+            }.items():
+                (folder/(name+'.json')).write_text(json.dumps(value))
+            (folder/'build-completed-at.txt').write_text('2026-12-20T10:29:31Z')
+            uploaded = []
+            def api(*args):
+                if args[:2] == ('release','upload'):
+                    uploaded.append(args[3])
+                return json.dumps(dict(apiUrl='test',html_url='test',assets=[
+                    dict(name=p.name,digest='sha256:'+weekly.digest(p)) for p in uploaded]))
+            with patch.object(weekly,'gh',api), patch.object(weekly,'validate_inventory'), \
+                    patch.object(weekly,'tag_inputs'), patch.object(weekly,'summary'):
+                weekly.publish('owner/repo',False)
+            self.assertEqual(uploaded,images)

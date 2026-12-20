@@ -171,7 +171,7 @@ def publish(repo, seed):
         gh('release','edit',tag,'--repo',repo,'--draft=false','--latest')
     published = json.loads(gh('api', f'repos/{repo}/releases/tags/{tag}'))
     hashes = {a['name']: a['digest'] for a in published['assets']}
-    for path in [*assets, sums]:
+    for path in assets:
         require(hashes.get(path.name) == 'sha256:' + digest(path), 'Published digest mismatch: ' + path.name)
     if seed:
         restore(repo)
