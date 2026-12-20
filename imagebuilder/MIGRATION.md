@@ -15,7 +15,7 @@
 
 - `release-lock.json` 固定 ImageBuilder、SDK、官方发行说明和七个 APK 索引的 SHA256。准备阶段使用官方钥匙验签，再由 APK 从固定的本地镜像索引解析及验证依赖和包内容。CI 保留 APK 签名检查。
 - owut 的 `diff_packages: true` 交由 ASU 对期望包集合和默认包求差。当前请求包含 378 个顶层包，没有显式负项。顶层包可能通过依赖省略默认项，直接将省略项全部转换成排除项会影响默认功能。`package-selection.json` 记录 ASU 推导的缺省项，以及实际采用的显式排除和审核后的替换。APK 依赖解析可能引入其他包，最终 manifest 是实际安装记录。 [owut 生成请求](https://github.com/efahl/owut/blob/db17536ec5cbcc6a76a51e65f3d192b6a2184abb/files/owut#L1941) [ASU 求差](https://github.com/openwrt/asu/blob/main/asu/util.py#L302)
-- OpenClash 正式版 APK `0.48.002` 低于 `0.48.019`。使用官方 `dev` 固定提交配方构建 `0.48.019`，置入固定的 x86-64 兼容 Mihomo `v1.19.34`。 [OpenClash 发布](https://github.com/vernesong/OpenClash/releases/tag/v0.48.002) [OpenClash 源码](https://github.com/vernesong/OpenClash/tree/ea81ff5247fd792cd391f270b89a7c9777ae74f1) [Mihomo 发布](https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.34)
+- OpenClash 正式版 APK `0.48.002` 低于 `0.48.019`。使用官方 `dev` 固定提交配方构建 `0.48.024`，默认 Smart `alpha-smart-gfbac0b0`，Standard 可选 Mihomo `v1.19.35`。 [OpenClash 发布](https://github.com/vernesong/OpenClash/releases/tag/v0.48.002) [OpenClash 源码](https://github.com/vernesong/OpenClash/tree/c44feb081b9e260b52bb7f0d787e8fbe9b858307) [Mihomo 发布](https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.35)
 - Lucky `3.8.1-r1`、LuCI 和中文翻译 APK 来自官方项目发布站，按公钥和固定 SHA256 验证。SDK 回退使用固定 LuCI 和 Init 配方，以及官方闭源 Lucky x86_64 二进制。工作流可用 `test_lucky_sdk` 显式测试这个重新打包路径。 [Lucky 3.8.1 官方发布站](https://release.66666.host/v3.8.1/)
 - OpenList 项目的 `SNAPSHOT-x86_64` 发布包包含 `4.2.10-r1`，当前找不到适用于该 APK 的可信上游验证公钥。因此使用官方 SDK、固定 OpenList 源码与前端、发行版对应的 Go 1.26.8 编译。新安装启动时创建数据库，并使用 TLS 校验。 [OpenList OpenWrt 发布](https://github.com/OpenListTeam/OpenList-OpenWRT/releases/tag/v4.2.10)
 - `plugins.json` 记录每个置入的插件 APK 的版本、架构、来源、SHA256 和依赖。SDK 包使用本次构建的本地密钥签名。构建输出不包含私钥。FRPS 和 Argon 使用官方 ImmortalWrt 仓库。
@@ -24,8 +24,8 @@
 
 1. 在本地备份原虚拟机磁盘和配置，保留可冷启动的完整副本。把配置备份留在本地，包含 OpenClash 配置目录、Lucky 数据目录、OpenList 数据目录及 FRPS 设置。记录两块网卡的 MAC、LAN/WAN 映射、原分区起止位置和 UEFI 设置。
 2. 下载完成构建的 Actions artifact，在解压目录执行 `sha256sum -c SHA256SUMS`。查看 `migration-diff.md`、`plugins.json`、`qemu-results.json`，确认自用的额外软件包和数据目录。QCOW2 用于新建测试虚拟机，`squashfs-combined-efi.img.gz` 用于升级验证。
-3. 在隔离克隆上对 `squashfs-combined-efi.img.gz` 执行 `sysupgrade -T`。若报告分区布局变化，核对克隆使用的 GPT、EFI 和分区大小，再在克隆上试跑升级与配置恢复。遇到校验失败先排查镜像和磁盘，避免使用强制选项。
-4. 恢复配置前检查 `sysupgrade -l`。针对 24.10 → 25.12 的切换，保留网络、DHCP、Firewall4、LuCI 及各服务需要的数据，使用 25.12 自带的 APK 目录和软件源。FRPS 升级前用新版 `frps verify -c` 校验配置，检查绑定地址、认证和端口。
+3. 在隔离克隆上先用 `sysupgrade -l` 核对备份范围，按下文确认服务数据都已独立保存。再对 `squashfs-combined-efi.img.gz` 执行 `sysupgrade -T`。若报告分区布局变化，核对克隆使用的 GPT、EFI 和分区大小，再在克隆上试跑升级与配置恢复。遇到校验失败先排查镜像和磁盘，避免使用强制选项。
+4. 仅在上述检查通过的隔离克隆执行 `sysupgrade /tmp/candidate.img.gz`（将已核验的升级镜像复制到该路径），保持默认配置保留，勿用 `-F` 或 `-n`。针对 24.10 → 25.12 的切换，保留网络、DHCP、Firewall4、LuCI 及各服务需要的数据，使用 25.12 自带的 APK 目录和软件源。FRPS 升级前用新版 `frps verify -c` 校验配置，检查绑定地址、认证和端口。
 5. 在克隆机检查 LAN、Web 管理、PPPoE 认证、IPv6 前缀委派和四项核心服务。新刷使用 `10.10.10.2`、`OpenWrt` 与 Argon，保留配置的升级沿用原有 LAN、主机名、主题与 ULA。确认克隆和回滚磁盘都可启动后，再安排实际迁移。
 
 ## 克隆验收与回滚
@@ -38,7 +38,7 @@
 
 ### Smart 兼容性
 
-用锁定的 1.19.34 运行带 type: smart、proxies: [DIRECT] 策略组的合成 YAML，校验明确返回 unsupported type: smart。OpenClash init 在 smart_enable=1 或 core_type=Smart 时检查版本中的 smart/oix 标识，找不到时可能尝试联网下载。升级前在断网克隆机停止 OpenClash 并关闭自动启动，单独保存 /etc/openclash/core/clash_meta、实际软链接目标、模型、策略组和校验值，若使用 /tmp 或外置目录须独立持久化。检查归档中包含所需文件，恢复已确认来源的原核心与模型，核对 SHA256 后再试运行原配置。无法恢复时回滚，避免静默换用标准核心。不要上传任何实际配置。
+用标准版 1.19.34 和 1.19.35 分别 运行带 type: smart、proxies: [DIRECT] 策略组的合成 YAML，校验明确返回 unsupported type: smart。OpenClash init 在 smart_enable=1 或 core_type=Smart 时检查版本中的 smart/oix 标识，找不到时可能尝试联网下载。升级前在断网克隆机停止 OpenClash 并关闭自动启动，单独保存 /etc/openclash/core/clash_meta、实际软链接目标、模型、策略组和校验值，若使用 /tmp 或外置目录须独立持久化。检查归档中包含所需文件，恢复已确认来源的原核心与模型，核对 SHA256 后再试运行原配置。无法恢复时回滚，避免静默换用标准核心。不要上传任何实际配置。
 
 ## 第三阶段整合候选
 
