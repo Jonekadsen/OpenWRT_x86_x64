@@ -1,210 +1,80 @@
-name: ImmortalWrt Official ImageBuilder
-
+name: ImmortalWrt plugin discovery
 on:
-  workflow_call:
-    inputs:
-      core_mode:
-        type: string
-        default: Smart
-      candidate:
-        type: string
-        required: true
-      test_reference_upgrade:
-        type: boolean
-        default: true
+  schedule:
+    - cron: '17 2 * * *'
   workflow_dispatch:
-    inputs:
-      check:
-        type: choice
-        options: [build, plugins, release]
-        default: build
-      core_mode:
-        description: OpenClash 核心
-        type: choice
-        options: [Smart, Standard]
-        default: Smart
-      reboot_matrix:
-        description: 两种加速参数各三次冷启动和三次连续热重启
-        type: boolean
-        default: false
-      test_lucky_sdk:
-        description: Build Lucky with the SDK to exercise the upstream APK fallback
-        type: boolean
-        default: false
-      retest_run_id:
-        description: Recheck the firmware artifact from a completed run on this branch
-        type: string
-        required: false
-      test_reference_upgrade:
-        description: Upgrade a disposable QEMU copy of the original public release
-        type: boolean
-        default: false
-
 permissions:
   contents: read
   actions: read
-
 jobs:
   discover:
-    if: inputs.check == 'plugins' || inputs.check == 'release'
     runs-on: ubuntu-24.04
+    outputs:
+      changed: ${{ steps.delta.outputs.changed }}
     env:
       OUTPUT: reports
-      MODE: ${{ inputs.check }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: python3 imagebuilder/discover.py "$MODE"
+      - run: python3 imagebuilder/discover.py plugins
         env:
           GH_TOKEN: ${{ github.token }}
+      - id: delta
+        run: |
+          if test -f reports/candidate-plugins-lock.json; then echo changed=yes >> "$GITHUB_OUTPUT"; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: upstream-check
           path: reports/
-  build:
-    if: inputs.check == 'build' || inputs.check == ''
+          retention-days: 30
+
+  validate:
+    needs: discover
+    if: needs.discover.outputs.changed == 'yes'
+    uses: ./.github/workflows/phase3-test-builder.yml
+    with:
+      candidate: plugins
+      core_mode: Standard
+      test_reference_upgrade: true
+  propose:
+    needs: validate
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    env:
-      OUTPUT: ${{ github.workspace }}/firmware-output
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
-          persist-credentials: false
-
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
-        if: inputs.candidate != ''
         with:
           name: upstream-check
           path: reports
-      - name: 使用隔离候选锁
-        if: inputs.candidate != ''
-        env:
-          MODE: ${{ inputs.candidate }}
-        run: |
-          [[ "$MODE" == release || "$MODE" == plugins ]]
-          cp "reports/candidate-$MODE-lock.json" "imagebuilder/$MODE-lock.json"
-      - name: 构建服务器
-        run: python3 imagebuilder/report.py start
-
-      - name: Install build and test dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential gawk gettext libncurses-dev libssl-dev libzstd-dev \
-            python3 python3-setuptools python3-pexpect rsync unzip zlib1g-dev \
-            file wget curl zstd xz-utils jq genisoimage qemu-utils \
-            qemu-system-x86 ovmf
-          command -v mkisofs
-
-      - name: Verify the source run for the QEMU replay
-        if: inputs.retest_run_id != ''
-        env:
+      - env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_RUN_ID: ${{ inputs.retest_run_id }}
         run: |
-          [[ "$SOURCE_RUN_ID" =~ ^[0-9]+$ ]]
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID" > "$RUNNER_TEMP/source-run.json"
-          jq -e --arg branch "$GITHUB_REF_NAME" --arg repo "$GITHUB_REPOSITORY" '
-            .status == "completed" and .head_branch == $branch and .head_repository.full_name == $repo and
-            .path == ".github/workflows/immortalwrt-imagebuilder.yml"
-          ' "$RUNNER_TEMP/source-run.json"
-
-      - name: Download the verified firmware for replay
-        if: inputs.retest_run_id != ''
-        uses: actions/download-artifact@v4
-        with:
-          name: immortalwrt-25.12.2-x86-64-rootfs-1024
-          run-id: ${{ inputs.retest_run_id }}
-          github-token: ${{ github.token }}
-          path: firmware-output
-
-      - name: Check the downloaded firmware checksums
-        if: inputs.retest_run_id != ''
-        id: replay
-        working-directory: firmware-output
-        run: |
-          sha256sum -c SHA256SUMS
-          jq -e --slurpfile source "$RUNNER_TEMP/source-run.json" '.commit == $source[0].head_sha' build-info.json
-          rm SHA256SUMS
-
-      - uses: actions/cache@v4
-        if: inputs.retest_run_id == ''
-        with:
-          path: |
-            ${{ runner.temp }}/immortalwrt/mirror
-            ${{ runner.temp }}/immortalwrt/*.tar.zst
-          key: verified-v1-${{ hashFiles('imagebuilder/release-lock.json', 'imagebuilder/plugins-lock.json') }}
-      - name: Build and verify firmware
-        if: inputs.retest_run_id == ''
-        id: firmware
-        env:
-          CORE_MODE: ${{ inputs.core_mode || 'Smart' }}
-          TEST_LUCKY_SDK: ${{ inputs.test_lucky_sdk }}
-        run: |
-          set -o pipefail
-          mkdir -p "$OUTPUT"
-          options=()
-          if [[ "$TEST_LUCKY_SDK" == true ]]; then options+=(--force-sdk lucky); fi
-          python3 -u imagebuilder/build.py "$RUNNER_TEMP/immortalwrt" "$OUTPUT" "${options[@]}" 2>&1 | tee "$OUTPUT/build.log"
-
-      - name: Boot and test the image in isolated UEFI QEMU
-        run: |
-          set -o pipefail
-          /usr/bin/time -a -o "$RUNNER_TEMP/phase-times" -f "QEMU %e 秒" python3 -u imagebuilder/qemu-smoke.py "$OUTPUT" 2>&1 | tee "$OUTPUT/qemu-test.log"
-
-      - name: Test sysupgrade of a disposable copy of the original release
-        if: inputs.test_reference_upgrade
-        run: |
-          set -o pipefail
-          python3 -u imagebuilder/reference-upgrade.py "$OUTPUT" 2>&1 | tee "$OUTPUT/reference-upgrade.log"
-
-      - name: 冷启动与热重启矩阵
-        if: always() && inputs.reboot_matrix && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success')
-        run: |
-          if [[ -c /dev/kvm ]] && getent group kvm; then
-            sudo usermod -aG kvm "$USER"
-            sg kvm -c 'test -r /dev/kvm && test -w /dev/kvm && python3 -u imagebuilder/reboot.py "$OUTPUT"'
-          else
-            python3 -u imagebuilder/reboot.py "$OUTPUT"
+          branch="automation/plugins-$GITHUB_REF_NAME"
+          lock=imagebuilder/plugins-lock.json
+          git config user.name github-actions
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git ls-remote --exit-code --heads origin "$branch"; then
+            git fetch origin "$branch:refs/remotes/origin/$branch"
+            git diff --quiet "HEAD...origin/$branch" -- . ":(exclude)$lock"
+            git merge --no-edit --ff -X ours "origin/$branch"
           fi
-      - name: 归档本地验收工具
-        if: always()
-        run: |
-          cp imagebuilder/{accept.sh,MIGRATION.md,TRANSLATIONS.md} "$OUTPUT/"
-          if [[ -d reports ]]; then cp reports/*-update.json "$OUTPUT/"; fi
-      - name: 中文构建报告与兼容性审计
-        if: always()
-        env:
-          RESULT: ${{ job.status }}
-        run: python3 imagebuilder/report.py end
-
-      - name: Package checksums
-        if: always() && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success')
-        working-directory: firmware-output
-        run: sha256sum -- * > SHA256SUMS.tmp && mv SHA256SUMS.tmp SHA256SUMS
-
-      - name: Upload firmware and migration report
-        if: always() && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success')
-        uses: actions/upload-artifact@v4
-        with:
-          name: immortalwrt-25.12.2-x86-64-rootfs-1024
-          path: firmware-output/
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Upload failed build diagnostics
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: failed-imagebuilder-diagnostics
-          path: |
-            firmware-output/*.log
-            firmware-output/*.txt
-            firmware-output/*.json
-            firmware-output/*.md
-            firmware-output/*.manifest
-          if-no-files-found: ignore
-          retention-days: 30
+          cp reports/candidate-plugins-lock.json "$lock"
+          if ! git diff --quiet -- "$lock"; then
+            git commit -m "Validate plugins update in run $GITHUB_RUN_ID" -- "$lock"
+          fi
+          git diff --quiet "$GITHUB_SHA" -- . ":(exclude)$lock"
+          test "$(git rev-parse HEAD:"$lock")" = "$(git hash-object "$lock")"
+          git push origin "HEAD:refs/heads/$branch"
+          number=$(gh pr list --head "$branch" --base "$GITHUB_REF_NAME" --json number --jq '.[].number')
+          if [[ -n "$number" ]]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/pulls/$number" -f body="构建、升级及测试记录 $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          else
+            gh pr create --draft --head "$branch" --base "$GITHUB_REF_NAME" --title "候选 plugins 更新" --body "构建、升级及测试记录 $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          fi
