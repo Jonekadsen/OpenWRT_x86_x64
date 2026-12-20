@@ -1,19 +1,14 @@
 name: ImmortalWrt Official ImageBuilder
 
 on:
-  workflow_call:
-    inputs:
-      candidate:
-        type: string
-        required: true
-      test_reference_upgrade:
-        type: boolean
-        default: true
+  schedule:
+    - cron: '17 20 * * 0'  # Monday 04:17 Asia/Shanghai
   workflow_dispatch:
     inputs:
       check:
         type: choice
-        options: [build, plugins, release]
+        description: weekly 检查更新并按需发布，build 只构建，seed 仅首次发布已验收镜像
+        options: [build, weekly, plugins, release, seed]
         default: build
       reboot_matrix:
         description: 两种加速参数各三次冷启动和三次连续热重启
@@ -36,48 +31,60 @@ permissions:
   contents: read
   actions: read
 
+concurrency:
+  group: immortalwrt-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   discover:
-    if: inputs.check == 'plugins' || inputs.check == 'release'
+    if: github.event_name == 'schedule' || contains(fromJSON('["weekly","plugins","release"]'), inputs.check)
     runs-on: ubuntu-24.04
+    outputs:
+      changed: ${{ steps.detect.outputs.changed }}
     env:
       OUTPUT: reports
-      MODE: ${{ inputs.check }}
+      MODE: ${{ inputs.check || 'weekly' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: python3 imagebuilder/discover.py "$MODE"
+      - id: detect
+        name: 检查插件、官方发行版和软件源
         env:
           GH_TOKEN: ${{ github.token }}
-      - uses: actions/upload-artifact@v4
+        run: |
+          if [[ "$MODE" == weekly ]]; then
+            python3 imagebuilder/weekly.py weekly
+          else
+            python3 imagebuilder/discover.py "$MODE"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: upstream-check
           path: reports/
   build:
-    if: inputs.check == 'build' || inputs.check == ''
+    needs: discover
+    if: >-
+      !cancelled() && (inputs.check == 'build' ||
+      (needs.discover.result == 'success' && needs.discover.outputs.changed == 'yes' &&
+      !inputs.retest_run_id && !inputs.test_lucky_sdk))
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
       OUTPUT: ${{ github.workspace }}/firmware-output
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - uses: actions/download-artifact@v4
-        if: inputs.candidate != ''
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.discover.outputs.changed == 'yes'
         with:
           name: upstream-check
           path: reports
-      - name: 使用隔离候选锁
-        if: inputs.candidate != ''
-        env:
-          MODE: ${{ inputs.candidate }}
-        run: |
-          [[ "$MODE" == release || "$MODE" == plugins ]]
-          cp "reports/candidate-$MODE-lock.json" "imagebuilder/$MODE-lock.json"
+      - name: 使用同一批次的候选锁和软件源清单
+        if: needs.discover.outputs.changed == 'yes'
+        run: cp reports/{plugins-lock.json,release-lock.json,feed-inventory.json.gz} imagebuilder/
       - name: 构建服务器
         run: python3 imagebuilder/report.py start
 
@@ -106,7 +113,7 @@ jobs:
 
       - name: Download the verified firmware for replay
         if: inputs.retest_run_id != ''
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: immortalwrt-25.12.2-x86-64-rootfs-1024
           run-id: ${{ inputs.retest_run_id }}
@@ -122,7 +129,7 @@ jobs:
           jq -e --slurpfile source "$RUNNER_TEMP/source-run.json" '.commit == $source[0].head_sha' build-info.json
           rm SHA256SUMS
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: inputs.retest_run_id == ''
         with:
           path: |
@@ -147,7 +154,7 @@ jobs:
           /usr/bin/time -a -o "$RUNNER_TEMP/phase-times" -f "QEMU %e 秒" python3 -u imagebuilder/qemu-smoke.py "$OUTPUT" 2>&1 | tee "$OUTPUT/qemu-test.log"
 
       - name: Test sysupgrade of a disposable copy of the original release
-        if: inputs.test_reference_upgrade
+        if: inputs.test_reference_upgrade || needs.discover.outputs.changed == 'yes'
         run: |
           set -o pipefail
           python3 -u imagebuilder/reference-upgrade.py "$OUTPUT" 2>&1 | tee "$OUTPUT/reference-upgrade.log"
@@ -165,7 +172,9 @@ jobs:
         if: always()
         run: |
           cp imagebuilder/{accept.sh,MIGRATION.md,TRANSLATIONS.md} "$OUTPUT/"
-          if [[ -d reports ]]; then cp reports/*-update.json "$OUTPUT/"; fi
+          if [[ -d reports ]]; then
+            cp reports/*-update.json imagebuilder/feed-inventory.json.gz "$OUTPUT/"
+          fi
       - name: 中文构建报告与兼容性审计
         if: always()
         env:
@@ -179,7 +188,7 @@ jobs:
 
       - name: Upload firmware and migration report
         if: always() && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success')
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: immortalwrt-25.12.2-x86-64-rootfs-1024
           path: firmware-output/
@@ -188,7 +197,7 @@ jobs:
 
       - name: Upload failed build diagnostics
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: failed-imagebuilder-diagnostics
           path: |
@@ -199,3 +208,39 @@ jobs:
             firmware-output/*.manifest
           if-no-files-found: ignore
           retention-days: 30
+
+  publish:
+    needs: [discover, build]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      (inputs.check == 'seed' ||
+      (needs.discover.outputs.changed == 'yes' && needs.build.result == 'success'))
+    permissions:
+      actions: read
+      contents: write
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 首次发布仅接收固定的 Alpha 验收产物
+        if: inputs.check == 'seed'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: immortalwrt-25.12.2-x86-64-rootfs-1024
+          run-id: '50614524940'
+          github-token: ${{ github.token }}
+          path: firmware-output
+      - name: 下载本次通过全部测试的固件
+        if: inputs.check != 'seed'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: immortalwrt-25.12.2-x86-64-rootfs-1024
+          path: firmware-output
+      - name: 验证产物并发布到 GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ inputs.check == 'seed' && 'seed' || 'publish' }}
+        run: |
+          (cd firmware-output && sha256sum -c SHA256SUMS)
+          python3 imagebuilder/weekly.py "$MODE"
