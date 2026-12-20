@@ -10,7 +10,8 @@ import weekly
 
 class WeeklyTests(unittest.TestCase):
     def test_no_update_and_combined_update(self):
-        for change in (False, True):
+        today = weekly.datetime.now(weekly.timezone.utc).strftime('%Y年%m月%d日')
+        for change, prior in ((False, 'old'), (True, 'old'), (True, today)):
             with self.subTest(change=change), tempfile.TemporaryDirectory() as tmp:
                 out = Path(tmp)
                 def detect(cmd, check):
@@ -22,9 +23,9 @@ class WeeklyTests(unittest.TestCase):
                         (out / ('candidate-' + lock)).write_text(json.dumps(data))
                 with patch.dict(os.environ, OUTPUT=tmp, GITHUB_OUTPUT=str(out/'result'),
                                 GITHUB_STEP_SUMMARY=str(out/'summary')), \
-                        patch.object(weekly, 'restore'), patch.object(weekly.subprocess, 'run', detect):
+                        patch.object(weekly, 'restore', return_value=prior), patch.object(weekly.subprocess, 'run', detect):
                     weekly.discover('owner/repo')
-                self.assertEqual((out/'result').read_text().strip(), 'changed=yes' if change else 'changed=no')
+                self.assertEqual((out/'result').read_text().strip(), 'changed=yes' if change and prior != today else 'changed=no')
                 for lock in weekly.LOCKS[:2]:
                     self.assertEqual('test' in weekly.read(out/lock), change)
 
@@ -48,7 +49,7 @@ class WeeklyTests(unittest.TestCase):
                 }.items():
                     (folder/(name+'.json')).write_text(json.dumps(value))
                 with patch.object(weekly,'gh') as api, self.assertRaisesRegex(ValueError,message):
-                    weekly.publish('owner/repo',False)
+                    weekly.publish('owner/repo')
                 api.assert_not_called()
 
     def test_release_layout(self):
@@ -84,11 +85,14 @@ class WeeklyTests(unittest.TestCase):
             (folder/'build-completed-at.txt').write_text('2026-12-20T10:29:31Z')
             uploaded = []
             def api(*args):
+                if args[:2] == ('release','create'):
+                    self.assertEqual(args[2], '2026年12月20日')
+                    self.assertEqual(args[args.index('--title') + 1], args[2])
                 if args[:2] == ('release','upload'):
                     uploaded.append(args[3])
-                return json.dumps(dict(apiUrl='test',html_url='test',assets=[
+                return json.dumps(dict(apiUrl='test',html_url='test',name='2026年12月20日',tag_name='2026年12月20日',assets=[
                     dict(name=p.name,digest='sha256:'+weekly.digest(p)) for p in uploaded]))
             with patch.object(weekly,'gh',api), patch.object(weekly,'validate_inventory'), \
                     patch.object(weekly,'tag_inputs'), patch.object(weekly,'summary'):
-                weekly.publish('owner/repo',False)
+                weekly.publish('owner/repo')
             self.assertEqual(uploaded,images)
