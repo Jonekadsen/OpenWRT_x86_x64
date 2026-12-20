@@ -10,8 +10,8 @@
       "5734c8c9ed70a4c7e81a11511e6a1d19aa13884b13ea921b09baba47a41ec970"
     ],
     "core": [
-      "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-linux-amd64-compatible-v1.19.34.gz",
-      "2763f5b414527f7baf6dc57e3f82f3ab561eedf34bfd7c2f2cde1f7e592efe06"
+      "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.35/mihomo-linux-amd64-compatible-v1.19.35.gz",
+      "798912cbd19709af3851cfa774870c60750f6475d78dbf3379b56c68cd81ed6f"
     ],
     "smart": {
       "version": "alpha-smart-gfbac0b0",
