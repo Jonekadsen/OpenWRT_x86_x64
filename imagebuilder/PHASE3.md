@@ -38,6 +38,23 @@ KVM 也出现 GRUB search 命令提示，随后能正常引导。现有证据不
 
 [受控流程](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/50578171242) 仅在测试分支把 Standard 设为 1.19.34，从上游发现 1.19.35。第一次旧机升级遇到 RCU 停顿后超时。第二次通过 workflow_call 完成构建与升级，推送仅修改插件锁的分支，[自动建 PR 被 GitHub 拒绝](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/50578171242/job/156075070935)。维护连接建立草稿 #5 后第三次成功更新已有 PR。测试不依赖机器人 push 再触发 CI。
 
-BLOCKED 自动新建 PR 需要仓库允许 GitHub Actions 创建 PR。仅 propose 作业使用 contents 和 pull-requests 写入权限及 actions 读取权限，无自动合并或自动批准步骤。MANUAL 默认分支接纳工作流后核对首次 schedule、组织策略和无变化时的跳过记录。无需授予管理令牌。
+### 权限开放后的独立验收
+
+默认分支尚未登记新工作流。测试分支将插件工作流放到已登记的手动入口，仅调整复用工作流的相对路径，未向工作流注入个人令牌。正式 Smart 镜像仍使用上文摘要。
+
+|验收|结果与证据|
+|---|---|
+|从零创建|PASS [首次运行](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/50589275169) 用独立分支将 Standard 设为 1.19.34，发现真实 1.19.35。候选锁 SHA256 为 f485aaa10641923515bba3a37f2ce52c7b671d24099b516ae1794c6dfe6256f5，与 #4 相同。|
+|测试先于推送|PASS 构建、启动及原版升级在 UTC 06:21:41 完成，06:21:43 才开始 [propose](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/50589275169/job/156103698836)，06:21:49 由 github-actions 创建全新[草稿 #6](https://github.com/Jonekadsen/OpenWRT_x86_x64/pull/6)。只改插件锁，未使用 #5。|
+|故障拦截|PASS [负向实验](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/50589296742) 只在一次性验证工作区破坏源码摘要，构建因 SHA256 不符失败，提案跳过，无推送和 PR。|
+|无更新|PASS [插件检查](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/50589270855) 无候选，跳过验证与提案，分支未变化。[官方检查](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/50589277467) 确认 25.12.2 仍为最新稳定版，七个索引签名、摘要及 ABI 通过。|
+
+[重复运行](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/50590708273) 的首次尝试在原版升级第九项后遇到串口超时，提案正确跳过。原条件重跑后，构建、升级、提案均通过。PASS [推送日志](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/50590708273/job/156113370567) 显示 Everything up-to-date。仅更新 #6 的报告链接，前后均为一个提交 a94cdafef7308b3ba4e2a215c28d069b5b7eb085，未创建重复 PR 或空合并提交。验收后已关闭 #6 并删除本次四个临时分支。
+
+重复构建的 IMG.GZ 摘要为 0e7351398f0c3b5ffe5c6649e1ea96e06d0d13833fc4b4ef4fb07c4c02d41a9a，QCOW2 为 c14777c0b28f9fca2961b56be2721e41fe8fa34a317dd2d29fdfa4fe233a7baf。相同输入的两次独立构建未实现逐字节相同。每次报告只适用于当次镜像。
+
+首次受控 Standard 构建的 IMG.GZ 摘要为 22fb6f0da2cbeab5e0b581a583b18a0bac32ff547eec921a5a7c7588941975c0，QCOW2 为 04b00353691c76edebe7d7d5ec3fd02cb285ae97423aaf59d9801643c0ac285c。它只用于权限验收。
+
+PASS 发现和构建只读。仅 propose 作业使用 contents 和 pull-requests 写入权限及 actions 读取权限，无自动合并或自动批准步骤。MANUAL 默认分支接纳工作流后核对首次 schedule、组织策略和无变化时的跳过记录。无需授予管理令牌。
 
 [克隆验收和回滚指南](MIGRATION.md) · [只读脚本](accept.sh)

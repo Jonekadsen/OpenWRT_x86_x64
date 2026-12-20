@@ -45,3 +45,7 @@
 新装 LAN 为 10.10.10.2，掩码 255.255.255.0。默认地址池 10.10.10.100 至 10.10.10.249。隔离测试时可将管理机设为同网段空闲地址。自定义地址、主题、主机名和 ULA 通过保留配置迁移。
 
 默认 Smart 使用 OpenClash 官方 core 分支固定提交的 linux-amd64-compatible 静态核心，支持 gVisor 和 LightGBM。Standard 为可选的普通 Mihomo。Smart 核心与 Model.bin 的来源和 SHA256 见 plugins-lock.json。升级前必须在旧机核实 sysupgrade -l 包含 /etc/config/openclash、/etc/openclash/core/clash_meta、/etc/openclash/Model.bin 和自己的规则与数据。未列入时先在克隆机将这些路径逐行加入 /etc/sysupgrade.conf 并再次核对备份。临时目录、软链接目标和外置模型必须另存。升级测试使用合成标记文件验证覆盖优先级，真实旧核心需在本地核对摘要并试跑。不要在保留 Smart 配置时选择 Standard。
+
+## 正式合并前后的检查
+
+[权限验收记录](PHASE3.md) 已验证 Actions 自动创建全新草稿、重复运行不增加提交或 PR、无更新跳过和摘要错误拦截。只需审阅 #4，测试草稿不进入正式分支。保留人工批准，禁止将 Standard 权限测试产物用于 Smart 迁移。合并后确认两项定时工作流均在默认分支运行。当前软件源和镜像输入未变，下载 [Smart 完整产物](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/50582363743/artifacts/17349065752) 后核对 SHA256SUMS 和 PHASE3.md 中的两项镜像摘要。克隆机必须使用独立网络，核实 10.10.10.0/24 与上游没有冲突。保留配置时请沿用原 LAN 地址。
