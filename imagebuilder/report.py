@@ -51,10 +51,10 @@ def audit(current):
     data = {'focus':{k:current.get(k) for k in focus}, 'removed': [dict(zip(fields, row)) for row in rows], 'changes': diff}
     md = ['# 软件包兼容性审计', '|'+ '|'.join(fields)+'|', '|'+ '---|'*8]
     md.extend('|'+'|'.join(x or '—' for x in row)+'|' for row in rows)
-    for key in ['added','upgraded','downgraded','equivalent_versions']:
+    for key in ['added','upgraded','downgraded','luci_format_changes','equivalent_versions']:
         md.extend(['', '## '+key, ''])
         md.extend(f'- {k} {v}' for k,v in diff[key].items())
-    md.append('\nLucky 与 OpenList 中文翻译的 26.xxx 与 0.26xxx 使用不同版本格式，APK 排序降低，翻译内容新旧待确认。')
+    md.append('\nLucky 与 OpenList 中文翻译的 26.xxx 与 0.26xxx 使用不同版本格式，APK 排序降低，具体源码和日期见 TRANSLATIONS.md。')
     for name in focus:
         value = current.get(name, '未安装')
         if name == 'luci-app-argon-config' and current.get('luci-theme-argon') == '3.1.4-r20261113':
@@ -84,6 +84,7 @@ else:
         trace = {'firmware_commit':info['commit'], 'test_commit':os.getenv('GITHUB_SHA'),
                  'run':os.getenv('GITHUB_RUN_ID'), 'release':info['release'],
                  'images':{key:checksum(out/info[key]) for key in ['raw_image','qemu_image']}}
+        lines.extend(f"{info[key]} SHA256 {value}" for key,value in trace['images'].items())
         (out/'provenance.json').write_text(json.dumps(trace,indent=2))
         lucky = [item for item in read('plugins.json') if 'lucky' in item['name']]
         checks = read('qemu-results.json').get('checks',{})

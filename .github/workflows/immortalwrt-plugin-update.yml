@@ -36,6 +36,7 @@ jobs:
     uses: ./.github/workflows/immortalwrt-imagebuilder.yml
     with:
       candidate: plugins
+      core_mode: Standard
       test_reference_upgrade: true
   propose:
     needs: validate
@@ -46,6 +47,8 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
           name: upstream-check
@@ -57,16 +60,21 @@ jobs:
           lock=imagebuilder/plugins-lock.json
           git config user.name github-actions
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git switch -c "$branch"
-          cp reports/candidate-plugins-lock.json "$lock"
-          git diff --quiet -- "$lock" && exit 0
-          git commit -m "Validate plugins update in run $GITHUB_RUN_ID" -- "$lock"
           if git ls-remote --exit-code --heads origin "$branch"; then
             git fetch origin "$branch:refs/remotes/origin/$branch"
-            git diff --quiet "origin/$branch" HEAD -- "$lock" && exit 0
-            git merge --no-edit "origin/$branch"
+            git diff --quiet "HEAD...origin/$branch" -- . ":(exclude)$lock"
+            git merge --no-edit --no-ff -X ours "origin/$branch"
           fi
+          cp reports/candidate-plugins-lock.json "$lock"
+          if ! git diff --quiet -- "$lock"; then
+            git commit -m "Validate plugins update in run $GITHUB_RUN_ID" -- "$lock"
+          fi
+          git diff --quiet "$GITHUB_SHA" -- . ":(exclude)$lock"
+          test "$(git rev-parse HEAD:"$lock")" = "$(git hash-object "$lock")"
           git push origin "HEAD:refs/heads/$branch"
-          if [[ -z "$(gh pr list --head "$branch" --base "$GITHUB_REF_NAME" --json number --jq '.[].number')" ]]; then
+          number=$(gh pr list --head "$branch" --base "$GITHUB_REF_NAME" --json number --jq '.[].number')
+          if [[ -n "$number" ]]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/pulls/$number" -f body="构建、升级及测试记录 $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          else
             gh pr create --draft --head "$branch" --base "$GITHUB_REF_NAME" --title "候选 plugins 更新" --body "构建、升级及测试记录 $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           fi

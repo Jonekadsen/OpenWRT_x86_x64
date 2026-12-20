@@ -67,11 +67,18 @@ def smoke(console, results):
           'apk info -e dnsmasq-full && pidof dnsmasq || exit 1; '
           'for n in $(seq 1 25); do grep -q ":0043 " /proc/net/udp && exit 0; sleep 1; done; '
           'logread | grep dnsmasq | tail -20; exit 1')
-    check(console, results, 'LAN pool and WAN default route',
+    check(console, results, 'LAN pool and isolated WAN DHCP',
           'test "$(uci get dhcp.lan.start)" = 100 && test "$(uci get dhcp.lan.limit)" = 150 && '
-          'ip route show default | grep -w eth1')
+          'test "$(uci get network.wan.proto)" = dhcp && '
+          'for n in $(seq 1 20); do ip -4 addr show eth1 | grep -Fq "10.0.2.15/" && exit 0; sleep 1; done; exit 1')
+    # Restricted slirp deliberately omits DHCP option 3. Supply a test gateway via netifd.
+    check(console, results, 'Synthetic WAN gateway and default route',
+          'uci set network.probe=route && uci set network.probe.interface=wan && '
+          'uci set network.probe.target=0.0.0.0/0 && uci set network.probe.gateway=10.0.2.2 && '
+          'uci commit network && ubus call network reload || exit 1; for n in $(seq 1 15); do '
+          'ip route get 203.0.113.1 | grep -F "via 10.0.2.2 dev eth1" && exit 0; sleep 1; done; ip route; exit 1')
     check(console, results, 'Local DNS resolution',
-          'nslookup localhost 127.0.0.1 | grep -F 127.0.0.1')
+          'nslookup localhost 10.10.10.2 | grep -F 127.0.0.1')
     check(console, results, 'SSH protocol banner on LAN',
           'port=$(uci -q get dropbear.@dropbear[0].Port || echo 22); '
           'pidof dropbear && (echo SSH-2.0-probe | nc 10.10.10.2 "$port" | head -1 | grep -q "^SSH-2.0-")')
@@ -89,7 +96,9 @@ def smoke(console, results):
     if smart:
         check(console, results, 'Smart binary and model',
               'mkdir -p /tmp/migration-clash && cp /etc/openclash/Model.bin /tmp/migration-clash/ && '
-              'test "$(uci get openclash.config.smart_enable)" = 1 && /etc/openclash/core/clash_meta -v | grep smart')
+              '/etc/openclash/core/clash_meta -v | grep smart')
+        check(console, results, 'Smart selected on fresh install',
+              'uci get openclash.config.smart_enable | grep -x 1')
         rules = ['proxy-groups:', '  - {name: Probe, type: smart, proxies: [DIRECT], uselightgbm: true}',
                  'rules: ["MATCH,Probe"]']
     config = file_command('/tmp/migration-clash.yaml', 'mixed-port: 17890', 'mode: rule',

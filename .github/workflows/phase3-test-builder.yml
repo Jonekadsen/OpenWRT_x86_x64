@@ -3,6 +3,9 @@ name: ImmortalWrt Official ImageBuilder
 on:
   workflow_call:
     inputs:
+      core_mode:
+        type: string
+        default: Smart
       candidate:
         type: string
         required: true
@@ -95,6 +98,10 @@ jobs:
             file wget curl zstd xz-utils jq genisoimage qemu-utils \
             qemu-system-x86 ovmf
           command -v mkisofs
+          if [[ -c /dev/kvm && ! -w /dev/kvm ]]; then
+            sudo apt-get install -y acl
+            sudo setfacl -m u:"$USER":rw /dev/kvm
+          fi
 
       - name: Verify the source run for the QEMU replay
         if: inputs.retest_run_id != ''
@@ -164,7 +171,7 @@ jobs:
       - name: 归档本地验收工具
         if: always()
         run: |
-          cp imagebuilder/{accept.sh,MIGRATION.md} "$OUTPUT/"
+          cp imagebuilder/{accept.sh,MIGRATION.md,TRANSLATIONS.md} "$OUTPUT/"
           if [[ -d reports ]]; then cp reports/*-update.json "$OUTPUT/"; fi
       - name: 中文构建报告与兼容性审计
         if: always()
