@@ -1,3 +1,20 @@
+# 当前候选 · OpenClash Developer Alpha
+
+[下载 IMG.GZ、QCOW2、manifest 和报告](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/50614524940/artifacts/17361846246) · [升级复测](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/50614524940) · [官方 Developer 版本检查](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/50612602142)
+
+仅构建 OpenClash 0.48.024 的 linux-amd64-v3 Developer Alpha，版本 alpha-gaf0c8cd。虚拟机须支持 x86-64-v3。升级会切换核心并将标准路径中恢复的不同旧核心与 Model.bin 移至 /etc/openclash/previous.XXXXXX。请在升级前替换 type: smart 策略组。详见 [迁移指南](MIGRATION.md)。
+
+[构建 b5e3297](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/50612599956) 首次升级检查早于初始化完成。测试提交 d27c3d3 等待首次启动脚本完成和 LAN 就绪，校验原产物摘要后再次通过新装与原版升级。新装验证中文翻译文件、状态页面移除、核心设置和代理连接，升级验证 Alpha 生效与合成旧文件备份。未重跑冷热重启矩阵。
+
+|镜像|SHA256|
+|---|---|
+|IMG.GZ|12c7dc56a2576ae807b1ed6020d8c5c1bf253a6efe4d2c780e0f9889ea6463f6|
+|QCOW2|4fc2dd79d50a26c3deaa0075a27dd7665dfd202c58d66abcc43ea6ae3fc47432|
+
+707 包。较上一个 740 包镜像移除蜂窝网络、WireGuard、UNet 及相应依赖共 34 包，增加 luci-i18n-attendedsysupgrade-zh-cn。对原始 786 包基线，新增 34，移除 113，降级 0，必需组件缺失 0。以下 Smart 和 Standard 记录仅供历史审计，不适用于当前镜像。
+
+---
+
 # 第三阶段候选验收
 
 [整合 PR #4](https://github.com/Jonekadsen/OpenWRT_x86_x64/pull/4) 包含 #1、#2、#3 的提交。只需审阅整合 PR。保留人工批准。#5 只用于受控实验，不应合并。
