@@ -64,6 +64,10 @@ def check_upgraded_guest(console, results):
     QEMU.check(console, results, 'Boot the upgraded SquashFS in UEFI',
                f'test "$(uname -r)" = {kernel} && grep -Fq {RELEASE["revision"]} /etc/openwrt_release && '
                'test -d /sys/firmware/efi && grep -q " /rom squashfs " /proc/mounts')
+    QEMU.check(console, results, 'First boot migration completed',
+               'for n in $(seq 1 55); do test ! -e /etc/uci-defaults/zzzz-developer-core && '
+               'ip addr show br-lan 2>/dev/null | grep -Fq 192.168.76.1 && exit 0; sleep 1; done; '
+               'ls -l /etc/uci-defaults/; exit 1')
     QEMU.check(console, results, 'Retain LAN, hostname, theme and ULA through sysupgrade',
                'test "$(uci get network.lan.ipaddr)" = 192.168.76.1 && '
                'test "$(uci get network.globals.ula_prefix)" = fd76:11:22::/48 && '
