@@ -98,10 +98,6 @@ jobs:
             file wget curl zstd xz-utils jq genisoimage qemu-utils \
             qemu-system-x86 ovmf
           command -v mkisofs
-          if [[ -c /dev/kvm && ! -w /dev/kvm ]]; then
-            sudo apt-get install -y acl
-            sudo setfacl -m u:"$USER":rw /dev/kvm
-          fi
 
       - name: Verify the source run for the QEMU replay
         if: inputs.retest_run_id != ''
@@ -167,7 +163,13 @@ jobs:
 
       - name: 冷启动与热重启矩阵
         if: always() && inputs.reboot_matrix && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success')
-        run: python3 -u imagebuilder/reboot.py "$OUTPUT"
+        run: |
+          if [[ -c /dev/kvm ]] && getent group kvm; then
+            sudo usermod -aG kvm "$USER"
+            sg kvm -c 'test -r /dev/kvm && test -w /dev/kvm && python3 -u imagebuilder/reboot.py "$OUTPUT"'
+          else
+            python3 -u imagebuilder/reboot.py "$OUTPUT"
+          fi
       - name: 归档本地验收工具
         if: always()
         run: |
