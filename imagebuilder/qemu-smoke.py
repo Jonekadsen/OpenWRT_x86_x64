@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import os
 import json
 import shlex
 import shutil
@@ -174,7 +175,7 @@ def run_guest(image, serial_log, ovmf, exercise, *, disk=None, payload=None, no_
         if not disk.exists():
             run('qemu-img', 'create', '-f', 'qcow2', '-F', 'qcow2', '-b', image, disk, '2G')
         shutil.copyfile(vars_image, variables)
-        arguments = ['-machine', 'q35', '-accel', accelerator, '-cpu', 'host' if accelerator == 'kvm' else 'max', '-smp', '4', '-m', '2048',
+        arguments = ['-machine', 'q35', '-accel', accelerator, '-cpu', 'host' if accelerator == 'kvm' else os.environ['TEST_CPU'], '-smp', '4', '-m', '2048',
                      '-display', 'none', '-vga', 'none', '-monitor', 'none', '-serial', 'stdio',
                      '-drive', f'if=pflash,format=raw,readonly=on,file={code}',
                      '-drive', f'if=pflash,format=raw,file={variables}',

@@ -10,9 +10,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        accel: [kvm]
+        cpu: ['qemu64','max,la57=off']
     env:
-      ACCEL: ${{ matrix.accel }}
+      ACCEL: tcg
+      TEST_CPU: ${{ matrix.cpu }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,7 +33,7 @@ jobs:
           mkdir ../reports
           cp *.json *.manifest SHA256SUMS *.md *.log accept.sh ../reports/
       - uses: actions/upload-artifact@v4
-        if: matrix.accel == 'tcg'
+        if: matrix.cpu == 'qemu64'
         with:
           name: verified-smart-reports
           path: reports/
@@ -53,6 +54,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: reboot-${{ matrix.accel }}
+          name: reboot-${{ matrix.cpu }}
           path: out/reboot*
           retention-days: 30
