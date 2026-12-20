@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        cpu: ['qemu64','max,la57=off']
+        cpu: ['one-vcpu','rng','smm-off']
     env:
       ACCEL: tcg
       TEST_CPU: ${{ matrix.cpu }}
@@ -33,7 +33,7 @@ jobs:
           mkdir ../reports
           cp *.json *.manifest SHA256SUMS *.md *.log accept.sh ../reports/
       - uses: actions/upload-artifact@v4
-        if: matrix.cpu == 'qemu64'
+        if: matrix.cpu == 'one-vcpu'
         with:
           name: verified-smart-reports
           path: reports/

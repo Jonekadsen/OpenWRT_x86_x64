@@ -175,7 +175,7 @@ def run_guest(image, serial_log, ovmf, exercise, *, disk=None, payload=None, no_
         if not disk.exists():
             run('qemu-img', 'create', '-f', 'qcow2', '-F', 'qcow2', '-b', image, disk, '2G')
         shutil.copyfile(vars_image, variables)
-        arguments = ['-machine', 'q35', '-accel', accelerator, '-cpu', 'host' if accelerator == 'kvm' else os.environ['TEST_CPU'], '-smp', '4', '-m', '2048',
+        arguments = ['-machine', 'q35', '-accel', accelerator, '-cpu', 'host' if accelerator == 'kvm' else 'max', '-smp', '1' if os.environ['TEST_CPU']=='one-vcpu' else '4', '-m', '2048',
                      '-display', 'none', '-vga', 'none', '-monitor', 'none', '-serial', 'stdio',
                      '-drive', f'if=pflash,format=raw,readonly=on,file={code}',
                      '-drive', f'if=pflash,format=raw,file={variables}',
@@ -183,6 +183,10 @@ def run_guest(image, serial_log, ovmf, exercise, *, disk=None, payload=None, no_
                      '-device', 'virtio-blk-pci,drive=disk,bootindex=1',
                      '-netdev', 'user,id=lan,restrict=on,ipv4=off,ipv6=on', '-device', 'virtio-net-pci,netdev=lan,mac=52:54:00:11:01:01,romfile=',
                      '-netdev', 'user,id=wan,restrict=on', '-device', 'igb,netdev=wan,mac=52:54:00:11:01:02,romfile=']
+        if os.environ['TEST_CPU']=='rng':
+            arguments += ['-device','virtio-rng-pci']
+        if os.environ['TEST_CPU']=='smm-off':
+            arguments[1]='q35,smm=off'
         if no_reboot:
             arguments.append('-no-reboot')
         if payload is not None:
