@@ -56,3 +56,28 @@ if [ "$(uci -q get openclash.config.smart_enable)" = 1 ] || [ "$(uci -q get open
 else
     echo 'MANUAL 检查订阅与覆写中是否另有 smart 策略组'
 fi
+check F2FS grep -q ' /overlay f2fs ' /proc/mounts
+check QEMU代理 pidof qemu-ga
+check QEMU通道 test -c /dev/virtio-ports/org.qemu.guest_agent.0
+check OpenClash自启 /etc/init.d/openclash enabled
+check OpenClash已配置 test "$(uci -q get openclash.config.enable)" = 1
+check OpenClash进程 pidof clash
+check Cron pidof crond
+check 升级目标识别 sh -c '. /lib/functions.sh && . /lib/upgrade/common.sh &&
+    export_bootdevice && export_partdevice disk 0 && export_partdevice root 2 &&
+    test -b "/dev/$disk" && test -b "/dev/$root"'
+if command -v logread >/dev/null; then
+    if logread 2>/dev/null | grep -Eq 'kmodloader: failed to open .*\.ko|mount_root: failed to launch kmodloader'; then
+        echo 'FAIL 日志存在模块加载错误'
+    elif logread 2>/dev/null | grep -q 'kmodloader: loading kernel modules'; then
+        echo 'PASS 当前可见日志未发现模块加载错误'
+    else
+        echo 'SKIP 早期启动日志不完整，请检查 PVE 串口记录'
+    fi
+fi
+for item in ddns passwall passwall_server mosdns nikki; do
+    if [ -e "/etc/config/$item" ] || [ -d "/etc/$item" ]; then
+        echo "MANUAL 检查历史配置 $item"
+    fi
+done
+echo 'MANUAL 比较 Lucky 界面与 APK 版本。确认 OpenList 历史存储、数据库备份和实际文件可读'

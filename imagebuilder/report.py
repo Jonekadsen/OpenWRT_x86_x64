@@ -22,11 +22,14 @@ def audit(current):
     aliases = dict(zip('libblobmsg-json20240329 libjson-script20240329 libruby3.3 libubox20240329 libubus20250102'.split(),
                        'libblobmsg-json20260213 libjson-script20260213 libruby3.4 libubox20260213 libubus20251202'.split()))
     excluded = set(read('package-policy.json').get('excluded', []))
+    retired = set(Path(__file__).with_name('pve').joinpath('removed').read_text().split())
     rows = []
     for name, version in diff['removed'].items():
         target = None
         status, reason, impact, action = '待确认', '目标依赖解析未选入', '依赖该组件的自定义脚本可能失效', '在克隆机检查调用方'
-        if name in excluded or name == 'luci-i18n-modem-zh-cn':
+        if name in retired:
+            status, reason, impact, action = 'PVE 已移除', '原 ROM 与精简清单差异', '不再内置该组件', '见 PACKAGE-DIFF.md，新增依赖需复审'
+        elif name in excluded or name == 'luci-i18n-modem-zh-cn':
             status, reason, impact, action = '用户排除', '移除蜂窝网络和 WireGuard 组件', '相关接口不可用', '升级前检查旧接口和路由'
         elif name == 'luci-app-argon-config' and current.get('luci-theme-argon') == '3.1.4-r20261113':
             target = 'luci-theme-argon'
@@ -87,6 +90,12 @@ else:
         trace = {'firmware_commit':info['commit'], 'test_commit':os.getenv('GITHUB_SHA'),
                  'run':os.getenv('GITHUB_RUN_ID'), 'release':info['release'],
                  'images':{key:checksum(out/info[key]) for key in ['raw_image','qemu_image']}}
+        static = read('pve-static.json')
+        if static:
+            lines.extend(['## PVE 原生精简验收',
+                          f"SquashFS {static['squashfs_bytes']} 字节，APK 安装体积 {static['apk_bytes']} 字节",
+                          f"模块 {static['modules']} 个，LuCI 应用 {static['luci_apps']} 个",
+                          f"主表、备用 GPT 和 PMBR 校验通过，备用表位于 LBA {static['backup_lba']}"])
         lines.extend(f"{info[key]} SHA256 {value}" for key,value in trace['images'].items())
         (out/'provenance.json').write_text(json.dumps(trace,indent=2))
         lucky = [item for item in read('plugins.json') if 'lucky' in item['name']]

@@ -50,8 +50,8 @@ def smoke(console, results):
           'test "$(basename "$(readlink -f /sys/class/net/eth1/device/driver)")" = igb && '
           'test -n "$(uci get network.globals.ula_prefix)" && '
           'ip -6 addr show br-lan | grep -q inet6')
-    check(console, results, 'Guest agent and F2FS overlay',
-          'for n in $(seq 1 30); do pidof qemu-ga && break; sleep 1; done; pidof qemu-ga && grep -q " /overlay f2fs " /proc/mounts && test -b /dev/vda2')
+    check(console, results, 'Expected guest CPU and no inactive backup core in ROM',
+          'grep -qw avx2 /proc/cpuinfo && test "$(find /rom/etc/openclash/core -type f | wc -l)" -eq 1')
     check(console, results, 'No historical configs on clean boot',
           'for x in ddns passwall passwall_server mosdns nikki; do test ! -e /etc/config/$x || exit 1; done')
     check(console, results, 'Stock sysupgrade GPT detection',
@@ -59,10 +59,11 @@ def smoke(console, results):
           'export_partdevice diskdev 0 && export_partdevice rootdev 2 && test -b "/dev/$diskdev" && '
           'test "$diskdev" = vda && test "$rootdev" = vda2')
     check(console, results, 'Backup coverage and no module overlay',
-          'mkdir -p /etc/openlist /etc/config/lucky.daji /etc/openclash/custom /etc/crontabs && '
-          'for d in /etc/openlist /etc/config/lucky.daji /etc/openclash/custom /etc/crontabs; do '
-          'echo sample > "$d/pve-probe"; sysupgrade -l | grep -Fq "$d/pve-probe" || exit 1; '
-          'rm "$d/pve-probe"; done; ! sysupgrade -l | grep -E "^(overlay/|lib/modules/)"')
+          'dirs="/etc/openlist /etc/config/lucky.daji /etc/openclash/custom /etc/crontabs"; '
+          'mkdir -p $dirs && for d in $dirs; do echo sample > "$d/pve-probe"; done; '
+          'sysupgrade -l >/tmp/pve-list || exit 1; for d in $dirs; do '
+          'grep -Fq "$d/pve-probe" /tmp/pve-list || exit 1; rm "$d/pve-probe"; done; '
+          '! grep -E "^/?(overlay/|lib/modules/)" /tmp/pve-list')
     check(console, results, 'PPP, PPPoE, TUN and nftables',
           'test -c /dev/ppp && test -c /dev/net/tun && test -x /lib/netifd/ppp-up && '
           'ls /usr/lib/pppd/*/*pppoe*.so >/dev/null && '
@@ -159,13 +160,24 @@ def smoke(console, results):
           f'{client} && frpc -c /tmp/client.toml >/tmp/client.log 2>&1 & '
           'for n in $(seq 1 20); do curl -fsS -m 2 http://127.0.0.1:17001/ -o /tmp/forward.html && '
           'test -s /tmp/forward.html && exit 0; sleep 1; done; cat /tmp/client.log; exit 1')
+    check(console, results, 'Guest agent and F2FS overlay',
+          'for n in $(seq 1 30); do pidof qemu-ga && break; sleep 1; done; pidof qemu-ga && grep -q " /overlay f2fs " /proc/mounts && test -b /dev/vda2')
+    fixture = file_command('/etc/openclash/config/pve.yaml', 'mode: rule',
+                           'proxies: [{name: local, type: http, server: 127.0.0.1, port: 8080}]',
+                           'proxy-groups: [{name: PVE, type: select, proxies: [DIRECT, local]}]',
+                           'rules: ["MATCH,PVE"]')
+    check(console, results, 'Local OpenClash boot profile',
+          f'mkdir -p /etc/openclash/config && {fixture} && /etc/init.d/openclash enabled')
+    check(console, results, 'Enable OpenClash on disposable disk only',
+          'uci set openclash.config.config_path=/etc/openclash/config/pve.yaml && '
+          'uci set openclash.config.china_ip_route=0 && uci set openclash.config.china_ip6_route=0 && '
+          'uci set openclash.config.disable_udp_quic=0 && uci set openclash.config.delay_start=0 && '
+          'uci set openclash.config.enable=1 && uci commit openclash')
     check(console, results, 'Prepare saved configuration on disposable disk',
           'uci revert lucky; uci revert openlist; '
           'uci set network.lan.ipaddr=192.168.76.1 && uci set network.globals.ula_prefix=fd76:11:22::/48 && '
           'uci set system.@system[0].hostname=Preserved && uci set luci.main.mediaurlbase=/luci-static/bootstrap && '
           'uci commit && cp /rom/etc/uci-defaults/30_luci-theme-argon /etc/uci-defaults/ && sync')
-    console.sendline('poweroff')
-    console.expect(pexpect.EOF, timeout=180)
 
 
 def check_preserved_config(console, results):
@@ -175,6 +187,11 @@ def check_preserved_config(console, results):
           'test "$(uci get network.globals.ula_prefix)" = fd76:11:22::/48 && '
           'test "$(uci get system.@system[0].hostname)" = Preserved && '
           'test "$(uci get luci.main.mediaurlbase)" = /luci-static/bootstrap')
+
+
+    check(console, results, 'OpenClash automatic core startup after cold boot',
+          'for n in $(seq 1 58); do pidof clash && exit 0; sleep 1; done; '
+          'grep -E "Step [0-9]|Error" /tmp/openclash.log | tail -12; exit 1')
 
 
 def run_guest(image, serial_log, ovmf, exercise, *, disk=None, payload=None, no_reboot=False, accelerator='tcg'):
@@ -190,7 +207,7 @@ def run_guest(image, serial_log, ovmf, exercise, *, disk=None, payload=None, no_
         if not disk.exists():
             run('qemu-img', 'create', '-f', 'qcow2', '-F', 'qcow2', '-b', image, disk, '2G')
         shutil.copyfile(vars_image, variables)
-        arguments = ['-machine', 'q35', '-accel', accelerator, '-cpu', 'host' if accelerator == 'kvm' else 'max', '-smp', '4', '-m', '2048',
+        arguments = ['-machine', 'q35', '-accel', accelerator, '-cpu', 'host' if accelerator == 'kvm' else 'Haswell-noTSX', '-smp', '4', '-m', '2048',
                      '-display', 'none', '-vga', 'none', '-monitor', 'none', '-serial', 'stdio',
                      '-drive', f'if=pflash,format=raw,readonly=on,file={code}',
                      '-drive', f'if=pflash,format=raw,file={variables}',
@@ -221,6 +238,8 @@ def run_guest(image, serial_log, ovmf, exercise, *, disk=None, payload=None, no_
                         agent.sendall(b'{"execute":"guest-ping"}\n')
                         response = json.loads(agent.makefile().readline())
                         results['Guest Agent ping'] = 'pass' if response.get('return') == {} else 'fail'
+                    console.sendline('poweroff')
+                    console.expect(pexpect.EOF, timeout=180)
             except (OSError, ValueError) as error:
                 results['Guest I/O'] = 'fail (' + str(error) + ')'
             except (pexpect.EOF, pexpect.TIMEOUT) as error:

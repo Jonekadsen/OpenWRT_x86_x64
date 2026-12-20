@@ -2,6 +2,19 @@
 
 使用官方 `25.12.2`、`r38135-0c4cd0f9920a`、`generic`、SquashFS 和 UEFI。目标根分区 1024 MiB，内核软件包版本 `6.12.103~0413601b1c3f0490e17f340fe09229ea-r1`。工作流主动触发，测试固件作为 GitHub Actions artifact 留存 30 天。
 
+## PVE 9.3.1 专项步骤
+
+> [!WARNING]
+> Phase 4 验收期间以 [构建报告](BUILD-REPORT.md) 所列镜像摘要为准。旧版 Release、自动更新后的新镜像与本轮产物不能互换测试结论。Lucky 实机版本高于镜像，旧 OpenList 数据尚未恢复。先对副本验证，不能用空库覆盖原备份。
+
+1. **离线回滚点**　记录接口与 MAC 对应关系、EFI 变量盘、直通设备、存储挂载和启动顺序。停机后完整备份 PVE 虚拟机与外置数据盘，保留原盘。克隆机仅接隔离网桥，禁用自动启动，绝不同时接入两台同地址或同直通设备的虚拟机。
+2. **配置与数据库**　在源系统先核对 Lucky、OpenList 实际数据目录。停止有写入的服务，在独立本地存储保留整个数据目录与权限。OpenList 默认 /etc/openlist/data.db。可在副本上用 SQLite 的 `.backup` 创建一致性备份，再运行 `PRAGMA integrity_check;`。不要单独复制活动主库或丢弃 WAL。保留历史库和新建库两套副本，分别核对用户、挂载与实际读取。Lucky 3.10.0 的数据须在隔离副本试读，未确认向后兼容时请继续使用原系统。
+3. **备份核对**　仅在本地检查 `sysupgrade -l`，再用 `sysupgrade -b /tmp/pve-backup.tar.gz` 备份并转移到安全存储。查看归档成员，覆盖 /etc/config、/etc/dropbear、/etc/crontabs、/etc/openclash、/etc/config/lucky.daji、/etc/openlist、/etc/samba、FRPS 实际配置和自定义 SSH 文件。目标固件新增 keep.d 仅能影响之后的备份。本次备份由源系统决定。缺项单独保留，避免整份 overlay、模块、旧包数据库和白化设备。检查 firewall include，跳过已废弃的服务，保留 ZeroTier 三项引用。
+4. **克隆验证**　PVE 选择 Q35、OVMF、CPU host、4 核、2048 MiB、2 GiB 磁盘并开启 Guest Agent。克隆升级保留原磁盘控制器。新部署可将 QCOW2 作为已有磁盘导入，设为启动盘，LAN 使用 VirtIO，WAN 初测接隔离网络。先用 `sha256sum` 校验制品。虚拟磁盘比镜像大时，在离线副本上用可信维护环境的 `sgdisk -v` 确认布局，仅在备份完成且确认为备用表位置问题后再评估 `sgdisk -e`，复查 GUID、边界与校验结果。不要调整根分区。
+5. **保留配置升级**　在克隆机上传 IMG.GZ 至 /tmp，核对可用内存和摘要，执行 `sysupgrade -T /tmp/pve.img.gz`。无法识别磁盘、布局变化或日志异常立即停止。确认预检通过且备份可恢复后，仅在克隆机执行 `sysupgrade /tmp/pve.img.gz`。不要使用强制选项或全 Overlay 恢复。系统将重启，用原 LAN 地址连接。
+6. **实机验收**　执行 `sh accept.sh`，检查 PVE Guest Agent 实际响应、连续冷热启动、I210 直通、PPPoE 重拨、IPv6 PD 和代理、Lucky DDNS 与证书、外部 FRPC、端口映射、Samba 权限及定时任务。确认 OpenClash 订阅可用且无 Smart 策略组。不要把自己的日志、配置、备份或数据库提交到仓库。
+7. **回滚**　断开候选机所有网络并关机。恢复原盘、EFI 变量盘和原数据快照，核实直通设备只有一个使用者。按原顺序启动旧机并复测 WAN、DNS、存储和转发。避免在旧版程序上直接使用已被新版迁移过的数据库。
+
 ## 新装默认 Developer 和网络精简
 
 OpenClash 0.48.024 使用 [Developer 分支 Meta 核心](https://github.com/vernesong/OpenClash/tree/b39bb7f427773b2058e2458b05d2903165150a09/dev/meta) 的 linux-amd64-v3 版本，固定为 alpha-gaf0c8cd。Developer 对应 release_branch=dev，Smart 关闭。虚拟机须向客体暴露 x86-64-v3 指令集，特别是 AVX2、BMI2、FMA。建议 KVM 使用支持 v3 的宿主 CPU 直通。此核心不支持 type: smart。升级前必须在克隆机迁移依赖 Smart 的策略组。
@@ -20,7 +33,7 @@ OpenClash 0.48.024 使用 [Developer 分支 Meta 核心](https://github.com/vern
 ## 软件包与签名
 
 - `release-lock.json` 固定 ImageBuilder、SDK、官方发行说明和七个 APK 索引的 SHA256。准备阶段使用官方钥匙验签，再由 APK 从固定的本地镜像索引解析及验证依赖和包内容。CI 保留 APK 签名检查。
-- owut 的 `diff_packages: true` 交由 ASU 对期望包集合和默认包求差。当前请求包含 378 个顶层包，没有显式负项。顶层包可能通过依赖省略默认项，直接将省略项全部转换成排除项会影响默认功能。`package-selection.json` 记录 ASU 推导的缺省项，以及实际采用的显式排除和审核后的替换。APK 依赖解析可能引入其他包，最终 manifest 是实际安装记录。 [owut 生成请求](https://github.com/efahl/owut/blob/db17536ec5cbcc6a76a51e65f3d192b6a2184abb/files/owut#L1941) [ASU 求差](https://github.com/openwrt/asu/blob/main/asu/util.py#L302)
+- Phase 4 使用 [PVE world](pve/world) 重新解析依赖，仅对已确认移除的默认组件应用负向选择。owut-build.json 保留为旧版审计材料。最终包名变化需人工审核。
 - OpenClash 正式版 APK `0.48.002` 低于 `0.48.019`。使用官方 `dev` 固定提交配方构建 `0.48.024`，仅提供 Developer `alpha-gaf0c8cd`。 [OpenClash 发布](https://github.com/vernesong/OpenClash/releases/tag/v0.48.002) [OpenClash 源码](https://github.com/vernesong/OpenClash/tree/c44feb081b9e260b52bb7f0d787e8fbe9b858307) [Mihomo 发布](https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.35)
 - Lucky `3.8.1-r1`、LuCI 和中文翻译 APK 来自官方项目发布站，按公钥和固定 SHA256 验证。SDK 回退使用固定 LuCI 和 Init 配方，以及官方闭源 Lucky x86_64 二进制。工作流可用 `test_lucky_sdk` 显式测试这个重新打包路径。 [Lucky 3.8.1 官方发布站](https://release.66666.host/v3.8.1/)
 - OpenList 项目的 `SNAPSHOT-x86_64` 发布包包含 `4.2.10-r1`，当前找不到适用于该 APK 的可信上游验证公钥。因此使用官方 SDK、固定 OpenList 源码与前端、发行版对应的 Go 1.26.8 编译。新安装启动时创建数据库，并使用 TLS 校验。 [OpenList OpenWrt 发布](https://github.com/OpenListTeam/OpenList-OpenWRT/releases/tag/v4.2.10)

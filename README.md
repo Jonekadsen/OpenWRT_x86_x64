@@ -10,6 +10,12 @@
 
 </div>
 
+## PVE 原生精简
+
+[Phase 4 设计与限制](imagebuilder/PHASE4.md) · [实机软件包差异](imagebuilder/PACKAGE-DIFF.md) · [验收报告](imagebuilder/BUILD-REPORT.md)
+
+本分支面向 VirtIO LAN 和 Intel I210 WAN。以实机验证的 569 包为审核基线，保留 QEMU Guest Agent、CoreMark、RAMFree 和高级重启。DDNS 由 Lucky 接管。升级前请核对 Lucky 版本与 OpenList 备份。
+
 ## 选择镜像
 
 打开 [最新 Release](https://github.com/Jonekadsen/OpenWRT_x86_x64/releases/latest)，展开 **Assets**。前两项是同一版固件，按使用场景选一个即可。
@@ -32,7 +38,7 @@
 | 存储与资源 | 1024 MiB 根分区 · 测试环境为 4 vCPU、2 GiB 内存、2 GiB 磁盘 |
 | 管理 | `10.10.10.2/24` · 主机名 `OpenWrt` · Argon 主题 · LuCI 在线升级中文翻译 |
 | 网络 | VirtIO · Intel igb · PPPoE · IPv6 · Firewall4 / nftables |
-| 服务 | OpenClash · Lucky · OpenList · FRPS · Samba · Netdata · DDNS |
+| 服务 | OpenClash · Lucky · OpenList · FRPS · Samba · Netdata · Lucky DDNS |
 
 **OpenClash** 使用 Developer Alpha `linux-amd64-v3`。请确认宿主机支持 x86-64-v3，并向虚拟机透传相应 CPU 指令集。旧配置如含 `type: smart` 策略组，请先在副本上调整并验证。此版本不带 Smart 核心、蜂窝网络、WireGuard 或 UNet。
 
