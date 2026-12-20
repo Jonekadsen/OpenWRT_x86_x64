@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import functools
+from luci_dates import format_change
 import json
 import re
 import shutil
@@ -36,6 +37,7 @@ def report(apk, output, current):
         if len(candidates) == 1:
             replacements[old] = candidates[0]
     version_order = functools.partial(compare, apk)
+    changed_format = {}
     upgraded, downgraded, equivalent = {}, {}, {}
     for name in sorted(current.keys() & previous.keys()):
         if current[name] != previous[name]:
@@ -45,6 +47,8 @@ def report(apk, output, current):
             order = version_order(current[name], previous_apk_version)
             if order == '>':
                 upgraded[name] = [previous[name], current[name]]
+            elif order == '<' and format_change(name, previous[name], current[name]):
+                changed_format[name] = [previous[name], current[name]]
             elif order == '<':
                 downgraded[name] = [previous[name], current[name]]
             elif order == '=':
@@ -65,7 +69,7 @@ def report(apk, output, current):
         'baseline_count': len(previous), 'image_count': len(current),
         'added': {name: current[name] for name in sorted(added)},
         'removed': {name: previous[name] for name in sorted(removed)},
-        'upgraded': upgraded, 'downgraded': downgraded, 'equivalent_versions': equivalent,
+        'luci_format_changes': changed_format, 'upgraded': upgraded, 'downgraded': downgraded, 'equivalent_versions': equivalent,
         'replaced': replacements,
         'missing_required': missing, 'unexpected_explicit_removals': unexpected,
     }
@@ -73,7 +77,7 @@ def report(apk, output, current):
     parts = ['# 软件包迁移差异', '', f'基线 {len(previous)} 个，镜像 {len(current)} 个。']
     for label, rows in [('关键功能缺失', missing), ('负向包仍由依赖安装', unexpected),
                         ('新增', delta['added'].items()), ('删除', delta['removed'].items()),
-                        ('升级', upgraded.items()), ('降级', downgraded.items()),
+                        ('LuCI 版本命名变化（APK 排序降低，日期未回退）', changed_format.items()), ('升级', upgraded.items()), ('降级', downgraded.items()),
                         ('版本等价，修订写法不同', equivalent.items()),
                         ('替换（含按库 ABI 后缀匹配的候选）', replacements.items())]:
         rows = list(rows)

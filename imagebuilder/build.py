@@ -151,8 +151,20 @@ def install_plugins(work, ib, apk, output, force_sdk):
             url, digest = PLUGINS[group]['source']
             download(url, incoming / f'{group}-source.tar.gz', digest)
         if 'openclash' in sdk_groups:
-            url, digest = PLUGINS['openclash']['core']
-            download(url, incoming / 'mihomo.gz', digest)
+            mode = os.getenv('CORE_MODE') or 'Smart'
+            fail_unless(mode in ('Smart','Standard'), 'Unknown core')
+            smart = PLUGINS['openclash']['smart']
+            if mode == 'Smart':
+                url, digest = smart['archive']
+                download(url, incoming/'smart.tar.gz',digest)
+                model, model_hash = smart['model']
+                download(model,incoming/'Model.bin',model_hash)
+            else:
+                url, digest = PLUGINS['openclash']['core']
+                download(url,incoming/'mihomo.gz',digest)
+            os.environ['CORE_MODE'] = mode
+            (output/'core.json').write_text(json.dumps({'mode':mode,'url':url,'sha256':digest,
+                'version':smart['version'] if mode=='Smart' else url.split('/')[-2]},indent=2))
         if 'openlist' in sdk_groups:
             url, digest = openlist['go_host']
             download(url, incoming / 'go-openlist.tar.gz', digest)
@@ -291,7 +303,7 @@ def configure_image(work, ib):
                       '4bc95db1b0e2eeefc817d6357a61706f1843967e58184b4ec85c3475d713d535')
     overlay = work / 'files'
     (overlay / 'bin').mkdir(parents=True, exist_ok=True)
-    generation = replace_once(source.read_text(), '192.168.1.1', '192.168.11.1')
+    generation = replace_once(source.read_text(), '192.168.1.1', '10.10.10.2')
     generation = replace_once(generation, "hostname='ImmortalWrt'", "hostname='OpenWrt'")
     generation = replace_once(generation, 'if [ ! -s /etc/config/network ]; then\n',
                               'if [ ! -s /etc/config/network ]; then\n'

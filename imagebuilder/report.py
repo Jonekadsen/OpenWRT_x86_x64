@@ -93,7 +93,7 @@ else:
         lines.extend([info['release'], info['kernel_abi'], f"原始镜像 {info['virtual_bytes']} 字节，共 {len(packages)} 包"])
         lines.extend(f'{p.name} {p.stat().st_size} 字节' for p in out.iterdir() if p.suffix in ['.gz','.qcow2'])
         lines.extend(f'{name} {packages.get(name)}' for name in ['luci-app-openclash','lucky','openlist','frps'])
-        lines.append('Mihomo '+read('plugins-lock.json')['openclash']['core'][0].split('/')[-2])
+        lines.append('Mihomo '+read('core.json').get('version','未记录'))
         lines.extend(f'{k} {len(v)}' for k,v in read('migration-diff.json').items() if isinstance(v,(dict,list)))
     for report in ['qemu-results.json','reference-upgrade.json']:
         lines.extend(f'{k} {v}' for k,v in read(report).get('checks',{}).items())

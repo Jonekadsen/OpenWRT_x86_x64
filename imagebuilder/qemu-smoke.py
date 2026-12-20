@@ -39,8 +39,8 @@ def smoke(console, results):
           f'test -d /sys/firmware/efi && test "$(uname -r)" = {kernel} && '
           'grep -q " /rom squashfs " /proc/mounts')
     check(console, results, 'Fresh LAN, hostname and Argon defaults',
-          'for n in $(seq 1 30); do ip -4 addr show br-lan | grep -q 192.168.11.1 && break; sleep 1; done; '
-          'ip -4 addr show br-lan | grep -Fq 192.168.11.1 && '
+          'for n in $(seq 1 30); do ip -4 addr show br-lan | grep -q 10.10.10.2 && break; sleep 1; done; '
+          'ip -4 addr show br-lan | grep -Fq 10.10.10.2/24 && '
           'test "$(uci get system.@system[0].hostname)" = OpenWrt && '
           'test "$(uci get luci.main.mediaurlbase)" = /luci-static/argon')
     check(console, results, 'VirtIO, igb and IPv6 ULA',
@@ -55,7 +55,7 @@ def smoke(console, results):
     check(console, results, 'LuCI LAN login page and authentication challenge',
           'for n in $(seq 1 15); do '
           'status=$(curl --noproxy "*" -sS -m 2 -D /tmp/luci.headers -o /tmp/luci.html '
-          '-w "%{http_code}" http://192.168.11.1/cgi-bin/luci/); '
+          '-w "%{http_code}" http://10.10.10.2/cgi-bin/luci/); '
           'test "$status" = 403 && grep -iq "^X-LuCI-Login-Required: yes" /tmp/luci.headers && '
           'grep -q luci_username /tmp/luci.html && exit 0; sleep 1; done; '
           'echo "LuCI returned HTTP $status"; exit 1')
@@ -67,11 +67,14 @@ def smoke(console, results):
           'apk info -e dnsmasq-full && pidof dnsmasq || exit 1; '
           'for n in $(seq 1 25); do grep -q ":0043 " /proc/net/udp && exit 0; sleep 1; done; '
           'logread | grep dnsmasq | tail -20; exit 1')
+    check(console, results, 'LAN pool and WAN default route',
+          'test "$(uci get dhcp.lan.start)" = 100 && test "$(uci get dhcp.lan.limit)" = 150 && '
+          'ip route show default | grep -w eth1')
     check(console, results, 'Local DNS resolution',
           'nslookup localhost 127.0.0.1 | grep -F 127.0.0.1')
     check(console, results, 'SSH protocol banner on LAN',
           'port=$(uci -q get dropbear.@dropbear[0].Port || echo 22); '
-          'pidof dropbear && (echo SSH-2.0-probe | nc 192.168.11.1 "$port" | head -1 | grep -q "^SSH-2.0-")')
+          'pidof dropbear && (echo SSH-2.0-probe | nc 10.10.10.2 "$port" | head -1 | grep -q "^SSH-2.0-")')
     check(console, results, 'WAN IPv4 NAT',
           'nft list chain inet fw4 srcnat | grep -Fq \'oifname "eth1" jump srcnat_wan\' && '
           '(nft list chain inet fw4 srcnat_wan | grep -w masquerade || '
@@ -81,16 +84,26 @@ def smoke(console, results):
           'echo "table inet probe { chain pre { type filter hook prerouting priority mangle; '
           'meta l4proto tcp tproxy to :17890; }; }" | nft -c -f -')
     mihomo = '/etc/openclash/core/clash_meta'
+    smart = json.loads((Path(sys.argv[1])/'core.json').read_text())['mode'] == 'Smart'
+    rules = ['rules: ["MATCH,DIRECT"]']
+    if smart:
+        check(console, results, 'Smart binary and model',
+              'mkdir -p /tmp/migration-clash && cp /etc/openclash/Model.bin /tmp/migration-clash/ && '
+              'test "$(uci get openclash.config.smart_enable)" = 1 && /etc/openclash/core/clash_meta -v | grep smart')
+        rules = ['proxy-groups:', '  - {name: Probe, type: smart, proxies: [DIRECT], uselightgbm: true}',
+                 'rules: ["MATCH,Probe"]']
     config = file_command('/tmp/migration-clash.yaml', 'mixed-port: 17890', 'mode: rule',
-                          'external-controller: 127.0.0.1:19090', 'rules: ["MATCH,DIRECT"]')
+                          *rules)
     check(console, results, 'OpenClash LuCI, init and Mihomo configuration',
           f'apk info -e luci-app-openclash && sh -n /etc/init.d/openclash && {config} && '
           f'{mihomo} -v && {mihomo} -t -d /tmp/migration-clash -f /tmp/migration-clash.yaml')
     check(console, results, 'Mihomo local proxy connection',
           f'{mihomo} -d /tmp/migration-clash -f /tmp/migration-clash.yaml >/tmp/core.log 2>&1 & '
           'core=$!; for n in $(seq 1 15); do '
-          'curl --noproxy "" -fsS -m 2 -x http://127.0.0.1:17890 http://192.168.11.1/ -o /tmp/proxy.html && '
+          'curl --noproxy "" -fsS -m 2 -x http://127.0.0.1:17890 http://10.10.10.2/ -o /tmp/proxy.html && '
           'test -s /tmp/proxy.html && { kill "$core"; exit 0; }; sleep 1; done; kill "$core"; exit 1')
+    if smart:
+        check(console, results, 'Smart LightGBM model loaded', 'grep -F "Model file loaded successfully" /tmp/core.log')
     check(console, results, 'Lucky procd service',
           'uci set lucky.@lucky[0].enabled=1 && '
           'uci set lucky.@lucky[0].configdir=/tmp/migration-lucky && /etc/init.d/lucky start && '

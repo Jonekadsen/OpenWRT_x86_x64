@@ -15,6 +15,11 @@ on:
         type: choice
         options: [build, plugins, release]
         default: build
+      core_mode:
+        description: OpenClash 核心
+        type: choice
+        options: [Smart, Standard]
+        default: Smart
       reboot_matrix:
         description: 在两个全新虚拟磁盘各热重启两次
         type: boolean
@@ -133,6 +138,7 @@ jobs:
         if: inputs.retest_run_id == ''
         id: firmware
         env:
+          CORE_MODE: ${{ inputs.core_mode || 'Smart' }}
           TEST_LUCKY_SDK: ${{ inputs.test_lucky_sdk }}
         run: |
           set -o pipefail

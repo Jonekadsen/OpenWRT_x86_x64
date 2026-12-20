@@ -44,7 +44,14 @@ for plugin in "$@"; do
             recipe=package/migration/luci-app-openclash
             sed -i 's/^\s*PKGARCH:=.*$/\tPKGARCH:=$(ARCH_PACKAGES)/' "$recipe/Makefile"
             mkdir -p "$recipe/root/etc/openclash/core"
-            gzip -dc "$incoming/mihomo.gz" > "$recipe/root/etc/openclash/core/clash_meta"
+            if [[ "$CORE_MODE" == Smart ]]; then
+                tar -xOzf "$incoming/smart.tar.gz" clash > "$recipe/root/etc/openclash/core/clash_meta"
+                install -m644 "$incoming/Model.bin" "$recipe/root/etc/openclash/Model.bin"
+                sed -i "s/option smart_enable '0'/option smart_enable '1'/" "$recipe/root/etc/config/openclash"
+                grep -q "option smart_enable '1'" "$recipe/root/etc/config/openclash"
+            else
+                gzip -dc "$incoming/mihomo.gz" > "$recipe/root/etc/openclash/core/clash_meta"
+            fi
             chmod 0755 "$recipe/root/etc/openclash/core/clash_meta"
             readelf -h "$recipe/root/etc/openclash/core/clash_meta" | grep 'X86-64'
             if readelf -l "$recipe/root/etc/openclash/core/clash_meta" | grep -q INTERP; then
