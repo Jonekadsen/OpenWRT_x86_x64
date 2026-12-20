@@ -7,8 +7,8 @@
 [最新 Release](https://github.com/Jonekadsen/OpenWRT_x86_x64/releases/latest) · [唯一构建工作流](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/workflows/immortalwrt-imagebuilder.yml) · [迁移与回滚](imagebuilder/MIGRATION.md)
 
 - SquashFS、UEFI、1024 MiB RootFS，新装 LAN 为 **10.10.10.2/24**，主机名 OpenWrt，主题 Argon。
-- 每周一北京时间 04:17 检查官方 25.12 系列、软件源和插件。未发现适用更新时跳过构建。发现更新后合并候选输入，通过签名、清单、启动及原版升级测试后自动发布 IMG.GZ。跨大版本需要人工审查信任密钥。
-- 手动选择 `weekly` 重走定时流程，`build` 只按仓库锁构建，`plugins` 和 `release` 只检查。只有 main 可发布。每次自动更新沿用最新 Release 附带的锁和索引清单，不自动修改 main。Actions 完整产物保留 30 天。
+- 每周一北京时间 04:17 检查官方 25.12 系列、软件源和插件。未发现适用更新时跳过构建。发现更新后合并候选输入，通过签名、清单、启动及原版升级测试后自动发布 IMG.GZ 和 QCOW2。跨大版本需要人工审查信任密钥。
+- 手动选择 `weekly` 重走定时流程，`build` 只按仓库锁构建，`plugins` 和 `release` 只检查。只有 main 可发布。每次自动更新沿用最新 Release 标签源码中的锁和索引清单，不自动修改 main。Actions 完整产物保留 30 天。
 - OpenClash 使用 Developer Alpha linux-amd64-v3，虚拟机须支持 x86-64-v3。包含在线升级中文包，移除蜂窝网络、WireGuard 和 UNet。升级前请替换 type: smart 策略组。
 
 ### 特别提示 [![](https://img.shields.io/badge/-个人免责声明-FFFFFF.svg)](#特别提示-)

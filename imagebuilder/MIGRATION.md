@@ -46,4 +46,4 @@ OpenClash 0.48.024 使用 [Developer 分支 Meta 核心](https://github.com/vern
 
 ## 当前发布流程
 
-从[最新 Release](https://github.com/Jonekadsen/OpenWRT_x86_x64/releases/latest) 下载 IMG.GZ 和 SHA256SUMS，单独核实镜像摘要。QCOW2 和完整报告在对应的 Actions 产物中。每周一北京时间 04:17 自动检查，按需构建、测试和发布。没有更新时保留上次发布。旧版 [PR 验收记录](PHASE3.md) 仅供历史审计。
+从[最新 Release](https://github.com/Jonekadsen/OpenWRT_x86_x64/releases/latest) 下载 IMG.GZ 或 QCOW2，用 sha256sum 对照 GitHub 在附件旁显示的 SHA256。完整报告和 SHA256SUMS 在对应的 Actions 产物中。每周一北京时间 04:17 自动检查，按需构建、测试和发布。没有更新时保留上次发布。旧版 [PR 验收记录](PHASE3.md) 仅供历史审计。

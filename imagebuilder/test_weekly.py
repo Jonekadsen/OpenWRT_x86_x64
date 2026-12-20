@@ -50,3 +50,11 @@ class WeeklyTests(unittest.TestCase):
                 with patch.object(weekly,'gh') as api, self.assertRaisesRegex(ValueError,message):
                     weekly.publish('owner/repo',False)
                 api.assert_not_called()
+
+    def test_release_layout(self):
+        title, notes = weekly.release_notes(
+            dict(revision='r38135-0c4cd0f9920a',kernel_abi='6.12.103~abi-r1'),
+            '2026-12-20T10:29:31Z')
+        self.assertEqual(title,'2026年12月20日')
+        for field in ('📥 固件下载','源码提交','0c4cd0f','6.12.103','2026-12-20 10:29 UTC'):
+            self.assertIn(field,notes)
