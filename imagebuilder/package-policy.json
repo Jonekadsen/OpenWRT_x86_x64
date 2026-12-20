@@ -1,7 +1,9 @@
 {
   "required": [
-    "apk-openssl", "base-files", "block-mount", "ca-bundle", "dnsmasq-full", "dropbear", "firewall4",
-    "frps", "luci-app-frps", "fstools", "kmod-e1000e", "kmod-fs-vfat", "kmod-igb", "kmod-nft-core",
+    "qemu-ga", "coremark", "kmod-fs-f2fs", "kmod-nft-fullcone", "frpc", "samba4-server", "netdata",
+    "luci-app-ramfree", "luci-i18n-ramfree-zh-cn", "luci-app-advanced-reboot", "luci-i18n-advanced-reboot-zh-cn",
+    "luci-app-autoreboot", "apk-openssl", "base-files", "block-mount", "ca-bundle", "dnsmasq-full", "dropbear", "firewall4",
+    "frps", "luci-app-frps", "fstools", "kmod-fs-vfat", "kmod-igb", "kmod-nft-core",
     "kmod-nft-socket", "kmod-nft-tproxy", "kmod-ppp", "kmod-pppoe", "kmod-pppox", "kmod-tun",
     "luci", "luci-compat", "luci-theme-argon", "netifd", "nftables-json", "odhcp6c", "odhcpd-ipv6only",
     "luci-app-attendedsysupgrade", "luci-i18n-attendedsysupgrade-zh-cn", "sqlite3-cli", "ppp", "ppp-mod-pppoe", "uci", "uhttpd"

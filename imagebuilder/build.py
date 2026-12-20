@@ -188,14 +188,9 @@ def install_plugins(work, ib, apk, output, force_sdk):
 
 
 def resolve_packages(ib, output, profile, installed):
-    request = json.loads((HERE / 'owut-build.json').read_text())
-    for key in ('target', 'profile', 'filesystem'):
-        fail_unless(request[key] == RELEASE[key], f'Unexpected owut {key}')
-    # Historical owut selections stay attached to the original release. All
-    # installed versions are resolved exclusively from the candidate's signed feeds.
-    fail_unless((request['version'],request['version_code']) == ('25.12.2','r38135-0c4cd0f9920a'),
-                'Unexpected historical owut export')
-    fail_unless(request['rootfs_size_mb'] == RELEASE['rootfs_mib'], 'Unexpected owut rootfs size')
+    world = set((HERE / 'pve/world').read_text().split())
+    removed = set((HERE / 'pve/removed').read_text().split())
+    fail_unless(all(PACKAGE_NAME.fullmatch(x) for x in world | removed), 'Invalid PVE package')
     make_info = run('make', '-s', 'info', cwd=ib, capture=True)
     (output / 'imagebuilder-info.txt').write_text(make_info)
     fail_unless(f'Current Revision: "{RELEASE["revision"]}"' in make_info, 'ImageBuilder revision mismatch')
@@ -203,15 +198,9 @@ def resolve_packages(ib, output, profile, installed):
     defaults.update(profile['device_packages'])
     defaults -= {name[1:] for name in defaults if name.startswith('-')}
     defaults = {name for name in defaults if not name.startswith('-')}
-    requested = request['packages_versions']
-    for name in requested:
-        fail_unless(PACKAGE_NAME.fullmatch(name.removeprefix('-')), f'Invalid package name {name!r}')
-    additions = {name for name in requested if not name.startswith('-')}
-    explicit = {name[1:] for name in requested if name.startswith('-')}
-    implied = defaults - additions if request['diff_packages'] else set()
+    additions = world - {'nftables', 'luci-app-argon-config'}
+    explicit = defaults & removed
     required = set(POLICY['required']) | installed.keys()
-    # ASU drops defaults missing from the complete desired package set. owut exports
-    # top-level packages, so retain the target defaults unless a replacement is reviewed.
     selected = additions | defaults | required | {'kernel'}
     replacements = {old for old, new in POLICY['replacements'].items() if new in selected}
     excluded = set(POLICY['excluded'])
@@ -223,9 +212,9 @@ def resolve_packages(ib, output, profile, installed):
     constraints = {f'{name}={installed[name]}' if name in installed else name for name in positive}
     (output / 'packages.txt').write_text(' '.join(sorted(constraints) + [f'-{name}' for name in sorted(negatives)]) + '\n')
     (output / 'package-selection.json').write_text(json.dumps({
-        'owut_diff_packages': request['diff_packages'], 'owut_versions': requested,
-        'asu_implied_default_removals': sorted(implied), 'explicit_removals': sorted(explicit),
-        'policy_exclusions': sorted(excluded), 'applied_removals': sorted(negatives), 'retained_defaults': sorted(implied - negatives),
+        'pve_world': sorted(world), 'explicit_removals': sorted(explicit),
+        'policy_exclusions': sorted(excluded), 'applied_removals': sorted(negatives),
+        'retained_defaults': sorted(defaults - negatives),
         'selected_packages': sorted(positive), 'plugin_versions': installed,
     }, indent=2) + '\n')
     return constraints

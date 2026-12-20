@@ -30,10 +30,10 @@ check IPv6前缀 sh -c 'ubus call network.interface dump | jsonfilter -e "@.inte
 check 防火墙 nft list table inet fw4
 check TUN test -c /dev/net/tun
 if command -v apk >/dev/null; then
-    for pkg in luci-i18n-attendedsysupgrade-zh-cn luci-app-openclash lucky openlist frps samba4-server netdata ddns-scripts dnsmasq-full qemu-ga; do
+    for pkg in luci-i18n-attendedsysupgrade-zh-cn luci-app-openclash lucky openlist frps samba4-server netdata coremark luci-app-ramfree luci-app-advanced-reboot dnsmasq-full qemu-ga; do
         check "$pkg" apk info -e "$pkg"
     done
-    for pkg in modemmanager luci-proto-modemmanager wireguard-tools kmod-wireguard luci-proto-wireguard unetd; do
+    for pkg in haproxy ddns-scripts luci-app-homeproxy luci-app-passwall containerd modemmanager luci-proto-modemmanager wireguard-tools kmod-wireguard luci-proto-wireguard unetd; do
         if apk info -e "$pkg" >/dev/null 2>&1; then
             echo "FAIL 仍安装 $pkg"
         else

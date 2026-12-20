@@ -48,6 +48,10 @@ def smoke(console, results):
           'test "$(basename "$(readlink -f /sys/class/net/eth1/device/driver)")" = igb && '
           'test -n "$(uci get network.globals.ula_prefix)" && '
           'ip -6 addr show br-lan | grep -q inet6')
+    check(console, results, 'Guest agent and F2FS overlay',
+          'pidof qemu-ga && grep -q " /overlay f2fs " /proc/mounts && test -b /dev/vda2')
+    check(console, results, 'No historical configs on clean boot',
+          'for x in ddns passwall passwall_server mosdns nikki; do test ! -e /etc/config/$x || exit 1; done')
     check(console, results, 'PPP, PPPoE, TUN and nftables',
           'test -c /dev/ppp && test -c /dev/net/tun && test -x /lib/netifd/ppp-up && '
           'ls /usr/lib/pppd/*/*pppoe*.so >/dev/null && '
@@ -181,6 +185,8 @@ def run_guest(image, serial_log, ovmf, exercise, *, disk=None, payload=None, no_
                      '-drive', f'if=pflash,format=raw,file={variables}',
                      '-drive', f'if=none,id=disk,format=qcow2,file={disk}',
                      '-device', 'virtio-blk-pci,drive=disk,bootindex=1',
+                     '-device', 'virtio-serial-pci', '-chardev', 'socket,path=' + temp + '/ga.sock,server=on,wait=off,id=ga',
+                     '-device', 'virtserialport,chardev=ga,name=org.qemu.guest_agent.0',
                      '-netdev', 'user,id=lan,restrict=on,ipv4=off,ipv6=on', '-device', 'virtio-net-pci,netdev=lan,mac=52:54:00:11:01:01,romfile=',
                      '-netdev', 'user,id=wan,restrict=on', '-device', 'igb,netdev=wan,mac=52:54:00:11:01:02,romfile=']
         if no_reboot:

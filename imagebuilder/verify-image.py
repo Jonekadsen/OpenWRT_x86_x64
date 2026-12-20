@@ -108,6 +108,8 @@ def main():
     apk = ib / 'staging_dir/host/bin/apk'
     current = manifest(manifest_path)
     delta = report(apk, output, current)
+    from pve_metrics import audit, metrics
+    audit(output, current, manifest(HERE / "pve/runtime.manifest"))
     raw = images / f'{prefix}-squashfs-combined-efi.img.gz'
     iso = images / f'{prefix}-image-efi.iso'
     run('gzip', '-t', raw)
@@ -134,6 +136,7 @@ def main():
     fail_unless(rootfs_bytes == RELEASE['rootfs_mib'] * 1024**2,
                 f'Unexpected root partition size: {rootfs_bytes} bytes')
     run('qemu-img', 'convert', '-f', 'raw', '-O', 'qcow2', disk, qcow)
+    metrics(ib, output, disk, raw, current)
     disk.unlink()
     run('qemu-img', 'check', '-f', 'qcow2', qcow)
     image_info = json.loads(run('qemu-img', 'info', '--output=json', qcow, capture=True))
