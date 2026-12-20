@@ -85,6 +85,8 @@ jobs:
       - name: 使用同一批次的候选锁和软件源清单
         if: needs.discover.outputs.changed == 'yes'
         run: cp reports/{plugins-lock.json,release-lock.json,feed-inventory.json.gz} imagebuilder/
+      - name: 运行构建策略与更新回归测试
+        run: python3 -B -m unittest discover -s imagebuilder
       - name: 构建服务器
         run: python3 imagebuilder/report.py start
 
@@ -211,6 +213,8 @@ jobs:
           retention-days: 30
 
   publish:
+    outputs:
+      commit: ${{ steps.ship.outputs.verified_commit }}
     needs: [discover, build]
     if: >-
       !cancelled() && github.ref == 'refs/heads/main' &&
@@ -229,8 +233,27 @@ jobs:
           name: immortalwrt-25.12.2-x86-64-rootfs-1024
           path: firmware-output
       - name: 验证产物并发布到 GitHub Releases
+        id: ship
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           (cd firmware-output && sha256sum -c SHA256SUMS)
           python3 imagebuilder/weekly.py publish
+
+  propose:
+    needs: publish
+    if: needs.publish.result == 'success' && needs.publish.outputs.commit != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: 为已通过完整测试的锁定文件创建去重 PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFIED_COMMIT: ${{ needs.publish.outputs.commit }}
+        run: python3 imagebuilder/propose.py

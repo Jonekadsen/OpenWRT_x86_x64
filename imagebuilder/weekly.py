@@ -115,6 +115,7 @@ def tag_inputs(folder, tag):
                                     '-m', 'Verified build inputs for ' + tag], text=True).strip()
     subprocess.run(['git', '-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential',
                     'push', 'origin', f'{commit}:refs/tags/{tag}'], check=True)
+    return commit
 
 
 def publish(repo):
@@ -138,6 +139,10 @@ def publish(repo):
     delta = read(folder / 'migration-diff.json')
     for key in ('missing_required','unexpected_explicit_removals','downgraded'):
         require(not delta[key], 'Review required: ' + key)
+    static = read(folder / 'pve-static.json')
+    require(static['img_sha256'] == sha and not static['uncovered'], 'PVE audit mismatch')
+    review = read(folder / 'pve-diff.json')
+    require(not any(review[k] for k in ('added', 'missing', 'returned')), 'Review PVE package changes')
     validate_inventory(folder)
     qcow = folder / (image.name.removesuffix('.img.gz') + '.qcow2')
     require(qcow.name == info['qemu_image'] and digest(qcow) == trace['images']['qemu_image'],
@@ -147,7 +152,7 @@ def publish(repo):
     title, notes = release_notes(info, completed)
     tag = title
     # An existing date is never force-pushed or overwritten.
-    tag_inputs(folder, tag)
+    commit = tag_inputs(folder, tag)
     gh('release','create',tag,'--repo',repo,'--verify-tag','--draft',
        '--title',title,'--notes',notes)
     for path in assets:
@@ -164,6 +169,9 @@ def publish(repo):
     require(published['tag_name'] == published['name'] == tag, 'Unexpected release date')
     require(sorted(hashes) == [p.name for p in assets], 'Unexpected assets')
     summary('已发布并核对附件摘要 ' + published['html_url'])
+    if 'GITHUB_OUTPUT' in os.environ:
+        with open(os.environ['GITHUB_OUTPUT'], 'a') as stream:
+            print('verified_commit=' + str(commit), file=stream)
 
 
 if __name__ == '__main__':

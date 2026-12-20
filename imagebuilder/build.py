@@ -207,7 +207,7 @@ def resolve_packages(ib, output, profile, installed):
     fail_unless(not excluded & required, 'Required and excluded packages overlap')
     negatives = explicit | replacements | (excluded & selected)
     fail_unless(not (negatives & required), f'Request removes required packages: {sorted(negatives & required)}')
-    fail_unless(not (explicit & additions), f'Conflicting owut entries: {sorted(explicit & additions)}')
+    fail_unless(not (explicit & additions), f'Conflicting PVE world entries: {sorted(explicit & additions)}')
     positive = selected - negatives
     constraints = {f'{name}={installed[name]}' if name in installed else name for name in positive}
     (output / 'packages.txt').write_text(' '.join(sorted(constraints) + [f'-{name}' for name in sorted(negatives)]) + '\n')
