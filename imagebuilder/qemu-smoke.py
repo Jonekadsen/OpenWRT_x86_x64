@@ -19,10 +19,15 @@ def boot(console):
     console.expect(r'root@[^:\r\n]+:[^\r\n]*# ', timeout=60)
 
 
+# Kernel messages may immediately follow the marker on the same serial line.
+# The echoed printf template contains %s, never a numeric status.
+STATUS = r'__QEMU_(\d+)__'
+
+
 def check(console, results, label, command):
     fail_unless(len(command.encode()) < 470, 'BusyBox console command too long: ' + label)
     console.sendline(f'( {command} ); printf \'\\n__QEMU_%s__\\n\' "$?"')
-    console.expect(r'\r*\n__QEMU_(\d+)__\r*\n', timeout=75)
+    console.expect(STATUS, timeout=75)
     code = int(console.match.group(1))
     results[label] = 'pass' if code == 0 else f'fail ({code})'
     print(f'{label} {results[label]}', flush=True)

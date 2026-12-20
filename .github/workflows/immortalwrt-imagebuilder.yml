@@ -85,8 +85,6 @@ jobs:
       - name: 使用同一批次的候选锁和软件源清单
         if: needs.discover.outputs.changed == 'yes'
         run: cp reports/{plugins-lock.json,release-lock.json,feed-inventory.json.gz} imagebuilder/
-      - name: 运行构建策略与更新回归测试
-        run: python3 -B -m unittest discover -s imagebuilder
       - name: 构建服务器
         run: python3 imagebuilder/report.py start
 
@@ -99,6 +97,8 @@ jobs:
             file gdisk squashfs-tools wget curl zstd xz-utils jq genisoimage qemu-utils \
             qemu-system-x86 ovmf
           command -v mkisofs
+      - name: 运行构建策略与更新回归测试
+        run: python3 -B -m unittest discover -s imagebuilder
 
       - name: Verify the source run for the QEMU replay
         if: inputs.retest_run_id != ''
