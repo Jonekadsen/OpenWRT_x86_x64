@@ -21,12 +21,19 @@
 ## 组件和运行版本
 
 - 继续沿用 [OpenClash 官方 Developer 发布](https://github.com/vernesong/OpenClash/tree/b39bb7f427773b2058e2458b05d2903165150a09/dev/meta) 的 linux-amd64-v3，版本 alpha-gaf0c8cd，压缩包 SHA256 为 `433834b3856d02e683ffe123390150c27f42c8dbd0ec89a5c6cb93d5a827f495`。未把用户报告的 alpha-eaaec36 当作可验证下载。构建只安装一个核心，不附带 Smart 模型或训练数据。升级时不同旧核心与模型由既有脚本另存，管理员可以在 LuCI 后续切换。初装无订阅时不强制启用。
-- 用户运行 Lucky 3.10.0，APK 登记 3.8.1-r1。[官方索引](https://release.66666.host/) 本次检查最高列到 v3.8.1，v3.10.0/apk/lucky-apk-public.pem 返回 404。保留签名验证过的 3.8.1-r1，拒绝修改版本号。SDK 备用路径只重新打包闭源程序。**3.10.0 写入的数据可能无法由 3.8.1 读取，禁止直接在唯一数据库上试运行。**
-- OpenList 登记 4.2.10-r1，其管理界面单独版本为 4.2.4-r1。用户当前 SQLite 完整性通过不代表历史账号与存储恢复，合成数据库升级测试也不能证明真实历史数据完整。
+- 实机 Lucky 运行 3.10.0，登记 3.8.1-r1。官方稳定目录 v3.10.0 返回 404，但[官方 Beta 目录](https://release.66666.host/v3.10.0beta/)提供与原公钥相符的签名 APK。候选锁定 lucky 3.10.0-r1、LuCI 3.0.0-r31、中文包 0.261104.04254。三包均独立验签。SDK 备用路径打包闭源二进制。APK 内 /usr/bin/lucky 与官方 Linux x86_64 归档提取结果同为 SHA256 `739e20a5c08a96707c8a13d0c9e3e2579c0be3e8ac8772f4971943eb5f730bce`，构建时复查 SquashFS。不能仅凭版本字符串确认与实机二进制相同。正式版同号发布后也会重新发现并验证。Beta 不自动发布正式 Release。
+- OpenList 4.2.10-r1，管理界面单独版本为 4.2.4-r1。用户已确认 SQLite 完整性、两个网盘恢复并重启保留。CI 只使用合成库，用户授权和数据绝不进入构建。
+
+## 生产系统基准（用户确认）
+
+569 包、249 个 kmod 包、APK 登记 413.9 MiB，七个源合计 11639 个可用包，apk update 与 apk fix --simulate 成功。内核 6.12.103，ABI `0413601b1c3f0490e17f340fe09229ea`。实机重启后 VirtIO、I210 直通、PPPoE、IPv6、Firewall4、NFTables、OpenClash、Lucky、OpenList、FRPS、Samba4、Netdata 与 QEMU Guest Agent 均正常。备份列表覆盖 OpenList 所有数据文件和 Lucky 全部 56 个文件。这些是生产机历史记录，不能代替新镜像的独立验收。
 
 ## 启动与磁盘
 
-[ubox 6f78fa49](https://github.com/openwrt/ubox/blob/6f78fa496bf36c55864a41e353df7d13f04b1077/kmodloader.c#L563-L602) 用 glob 枚举 *.ko，在 get_module_info 打开失败时报错并向上传递错误。仅验证 modules.d 引用无法排除扫描失败。字符设备 0:0 与早期扫描解释一致，未在实机跟踪具体失败的系统调用。构建检查 SquashFS 本身、启动日志和备份清单，不删除 Whiteout，不屏蔽日志。
+1. [procd init](https://github.com/openwrt/procd/blob/58eb263d5abe03f8c1280bdfa65a3b052614215d/initd/init.c#L140-L163) 在 preinit 之前先用只读根的 /etc/modules-boot.d 调用 kmodloader。此时尚未合并 Overlay。若启动清单或依赖装入模块，之后的 Whiteout 只隐藏文件，不会卸载内核里已驻留的代码。
+2. preinit 的 80_mount_root 执行 mount_root start。[fstools extroot](https://github.com/openwrt/fstools/blob/16718b6e3c0fc7db7be6ae5848db0eae88ac8a8b/libfstools/extroot.c#L39-L63) 发现 upper/lib 后设置 LD_LIBRARY_PATH，再对上层 modules-boot.d 调用 kmodloader。
+3. [ubox](https://github.com/openwrt/ubox/blob/6f78fa496bf36c55864a41e353df7d13f04b1077/kmodloader.c#L1184-L1196) 在读取加载列表之前扫描模块目录。它把 LD_LIBRARY_PATH 和 /lib 下的 modules/内核版本 加入路径，glob 枚举 *.ko 后尝试打开。上层原始 0:0 字符设备可能在此时报错。扫描与实际加载是两回事。源码符合实机现象，未逐个跟踪生产机的系统调用。
+4. [驱动清单](pve/retired-modules) 覆盖实机仍驻留的 11 个网卡驱动及早期报错模块。检查 SquashFS、lsmod、/sys/module、上层字符设备与启动日志。不修改白化文件，不屏蔽错误。保留 igb、VirtIO、PPPoE、TUN、TProxy、Fullcone 和通用 IPsec 依赖。
 
 | 根分区 | 2 GiB 盘约剩余空间 | 建议 |
 |---|---:|---|
@@ -36,7 +43,7 @@
 
 后两行按相同启动区与对齐开销估算。当前 ptgen 的部分镜像末尾只有空白区。仅在主表 CRC、分区数组、保护 MBR 和空白区符合已知布局时补写备用 GPT，同时保留分区边界、GUID、总字节数与启动代码。两份表经 CRC 和互指检查。更大的虚拟盘仍需独立处理备用 GPT 位置。保留分区升级也可能沿用旧磁盘上的表。
 
-[common.sh](https://github.com/immortalwrt/immortalwrt/blob/0c4cd0f9920a/package/base-files/files/lib/upgrade/common.sh#L168-L245) 对标准 GPT 的根 PARTUUID 要求特定后缀并从磁盘 GUID 反推。[platform.sh](https://github.com/immortalwrt/immortalwrt/blob/0c4cd0f9920a/target/linux/x86/base-files/lib/upgrade/platform.sh) 在预检与写入都依赖该识别。任意改写的 PARTUUID 仍有风险。实机预检失败时应停止，优先新建干净虚拟机并迁移经过审核的数据。通用修复方向为按 /rom 的 mountinfo 主次号经 sysfs 找父盘，再用 blkid 交叉验证根 PARTUUID 与唯一性，不在本候选中修改系统升级脚本。
+[common.sh](https://github.com/immortalwrt/immortalwrt/blob/0c4cd0f9920a/package/base-files/files/lib/upgrade/common.sh#L168-L245) 对标准 GPT 的根 PARTUUID 要求特定后缀并从磁盘 GUID 反推。[platform.sh](https://github.com/immortalwrt/immortalwrt/blob/0c4cd0f9920a/target/linux/x86/base-files/lib/upgrade/platform.sh) 在预检与写入都依赖该识别。任意改写的 PARTUUID 仍有风险。实机预检失败时应停止，优先新建干净虚拟机并迁移经过审核的数据。独立只读 [boot-probe.sh](boot-probe.sh) 的验证方法为按 /rom 的 mountinfo 主次号经 sysfs 找父盘，再用 blkid 交叉验证根 PARTUUID 与唯一性，不在本候选中修改系统升级脚本。
 
 ## 自动维护
 

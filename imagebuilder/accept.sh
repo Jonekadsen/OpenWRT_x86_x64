@@ -81,3 +81,70 @@ for item in ddns passwall passwall_server mosdns nikki; do
     fi
 done
 echo 'MANUAL 比较 Lucky 界面与 APK 版本。确认 OpenList 历史存储、数据库备份和实际文件可读'
+
+# Compare with the deployment snapshot without printing user paths or UCI values.
+check I210模块 test -d /sys/module/igb
+check Fullcone apk info -e kmod-nft-fullcone
+check TProxy apk info -e kmod-nft-tproxy
+check RAMFree中文 apk info -e luci-i18n-ramfree-zh-cn
+check 高级重启中文 apk info -e luci-i18n-advanced-reboot-zh-cn
+check 定时重启 apk info -e luci-app-autoreboot
+for mod in e1000e i40e igc mlx4_core mlx4_en mlx5_core r8101 r8125 r8126 r8168 tg3 mt76 snd wireguard vxlan; do
+    if [ ! -d /rom/lib/modules ] || ! command -v lsmod >/dev/null; then
+        echo 'SKIP 缺少 ROM 或 lsmod'
+        break
+    fi
+    if [ -d "/sys/module/$mod" ] || lsmod | grep -q "^$mod " ||
+        find /rom/lib/modules -name "$mod.ko*" | grep -q .; then
+        echo "FAIL 冗余驱动 $mod 存在于 ROM 或内核"
+    else
+        echo "PASS 无冗余驱动 $mod"
+    fi
+done
+if [ ! -d /overlay/upper ]; then
+    echo 'SKIP 无法访问 Overlay 上层'
+elif [ -d /overlay/upper/lib/modules ] && find /overlay/upper/lib/modules -type c | grep -q .; then
+    echo 'FAIL 模块上层存在字符设备，检查 Whiteout'
+else
+    echo 'PASS 未发现模块 Whiteout'
+fi
+if [ -r /lib/apk/db/installed ]; then
+    awk '/^P:/{n++} /^P:kmod-/{k++} /^I:/{size+=substr($0,3)}
+         END{printf "%s APK %d 项，kmod %d 项，登记 %.1f MiB（实机基准 569、249、413.9）\n",
+             (n==569 && k==249?"PASS":"MANUAL"),n,k,size/1048576}' /lib/apk/db/installed
+fi
+if [ -x /usr/bin/lucky ] && command -v apk >/dev/null; then
+    if apk info -e 'lucky=3.10.0-r1' >/dev/null 2>&1 &&
+        echo '739e20a5c08a96707c8a13d0c9e3e2579c0be3e8ac8772f4971943eb5f730bce  /usr/bin/lucky' | sha256sum -c >/dev/null 2>&1; then
+        echo 'PASS Lucky 登记和 Phase 4 官方二进制一致'
+    else
+        echo 'MANUAL Lucky 已自更新或版本与候选不同，检查界面和 APK'
+    fi
+fi
+if command -v sysupgrade >/dev/null && saved=$(sysupgrade -l 2>/dev/null); then
+    for dir in /etc/openlist /etc/config/lucky.daji; do
+        if [ ! -d "$dir" ]; then echo 'SKIP 未使用默认数据目录'; continue; fi
+        find "$dir" -type f 2>/dev/null | (
+            total=0
+            missing=0
+            while IFS= read -r path; do
+                total=$((total+1))
+                printf '%s\n' "$saved" | grep -Fxq "$path" || missing=$((missing+1))
+            done
+            label=PASS
+            [ "$total" -gt 0 ] || label=SKIP
+            [ "$missing" -eq 0 ] || label=FAIL
+            echo "$label $dir 共 $total 个文件，备份遗漏 $missing 个"
+        )
+    done
+    unset saved
+else
+    echo 'SKIP 无法读取 sysupgrade 备份清单'
+fi
+if [ -f /etc/openlist/data.db ] && command -v sqlite3 >/dev/null; then
+    check SQLite只读完整性 sh -c 'test "$(sqlite3 -readonly /etc/openlist/data.db "PRAGMA integrity_check;")" = ok'
+    check 两项存储记录 sh -c 'test "$(sqlite3 -readonly /etc/openlist/data.db "SELECT count(*) FROM x_storages;")" -ge 2'
+    echo 'MANUAL 在 OpenList 中分别验证两项存储，勿公开授权信息'
+else
+    echo 'SKIP 未找到默认 OpenList 数据库或 SQLite'
+fi
