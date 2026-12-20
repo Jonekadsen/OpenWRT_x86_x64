@@ -62,7 +62,7 @@ jobs:
           if git ls-remote --exit-code --heads origin "$branch"; then
             git fetch origin "$branch:refs/remotes/origin/$branch"
             git diff --quiet "HEAD...origin/$branch" -- . ":(exclude)$lock" ":(exclude)imagebuilder/feed-inventory.json.gz"
-            git merge --no-edit --no-ff -X ours "origin/$branch"
+            git merge --no-edit --ff -X ours "origin/$branch"
           fi
           cp reports/candidate-release-lock.json "$lock"
           cp reports/feed-inventory.json.gz imagebuilder/

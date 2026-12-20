@@ -63,7 +63,7 @@ jobs:
           if git ls-remote --exit-code --heads origin "$branch"; then
             git fetch origin "$branch:refs/remotes/origin/$branch"
             git diff --quiet "HEAD...origin/$branch" -- . ":(exclude)$lock"
-            git merge --no-edit --no-ff -X ours "origin/$branch"
+            git merge --no-edit --ff -X ours "origin/$branch"
           fi
           cp reports/candidate-plugins-lock.json "$lock"
           if ! git diff --quiet -- "$lock"; then
