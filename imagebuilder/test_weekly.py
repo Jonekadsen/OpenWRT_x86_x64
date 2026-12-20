@@ -1,0 +1,52 @@
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import weekly
+
+
+class WeeklyTests(unittest.TestCase):
+    def test_no_update_and_combined_update(self):
+        for change in (False, True):
+            with self.subTest(change=change), tempfile.TemporaryDirectory() as tmp:
+                out = Path(tmp)
+                def detect(cmd, check):
+                    self.assertTrue(check)
+                    if change:
+                        lock = cmd[-1] + '-lock.json'
+                        data = weekly.read(weekly.ROOT / lock)
+                        data['test'] = True
+                        (out / ('candidate-' + lock)).write_text(json.dumps(data))
+                with patch.dict(os.environ, OUTPUT=tmp, GITHUB_OUTPUT=str(out/'result'),
+                                GITHUB_STEP_SUMMARY=str(out/'summary')), \
+                        patch.object(weekly, 'restore'), patch.object(weekly.subprocess, 'run', detect):
+                    weekly.discover('owner/repo')
+                self.assertEqual((out/'result').read_text().strip(), 'changed=yes' if change else 'changed=no')
+                for lock in weekly.LOCKS[:2]:
+                    self.assertEqual('test' in weekly.read(out/lock), change)
+
+    def test_publish_rejects_failed_checks_or_other_image(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,
+                GITHUB_REF='refs/heads/main', GITHUB_RUN_ID='1', GITHUB_SHA='commit'):
+            old = os.getcwd()
+            self.addCleanup(os.chdir, old)
+            os.chdir(tmp)
+            folder = Path('firmware-output')
+            folder.mkdir()
+            image = folder/'immortalwrt-25.12.2-x86-64-generic-squashfs-combined-efi.img.gz'
+            image.write_bytes(b'test')
+            sha = weekly.digest(image)
+            for status, target, message in [('fail',sha,'reference-upgrade'), ('pass','wrong','different image')]:
+                for name, value in {
+                    'build-info':dict(commit='commit',release='25.12.2'),
+                    'provenance':dict(run='1',images=dict(raw_image=sha),firmware_commit='commit'),
+                    'qemu-results':dict(checks=dict(boot='pass')),
+                    'reference-upgrade':dict(checks=dict(upgrade=status),target_sha256=target)
+                }.items():
+                    (folder/(name+'.json')).write_text(json.dumps(value))
+                with patch.object(weekly,'gh') as api, self.assertRaisesRegex(ValueError,message):
+                    weekly.publish('owner/repo',False)
+                api.assert_not_called()

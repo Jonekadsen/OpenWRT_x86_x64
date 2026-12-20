@@ -1,0 +1,24 @@
+#!/bin/sh
+set -e
+cd /etc/openclash
+[ ! -L core ] && [ -d core ] || exit 1
+rom=/rom/etc/openclash/core/clash_meta
+[ -x "$rom" ] || exit 1
+# Keep restored user data outside active paths. Never execute the restored binary.
+backup=
+for path in core/clash_meta Model.bin; do
+    [ -L "$path" ] || [ -f "$path" ] || continue
+    if [ "$path" = core/clash_meta ] && [ ! -L "$path" ]; then
+        old=$(sha256sum "$path")
+        new=$(sha256sum "$rom")
+        [ "${old%% *}" != "${new%% *}" ] || continue
+    fi
+    [ -n "$backup" ] || backup=$(mktemp -d /etc/openclash/previous.XXXXXX)
+    mv "$path" "$backup/"
+done
+[ -x core/clash_meta ] || cp -p "$rom" core/clash_meta
+uci set openclash.config.smart_enable=0
+uci set openclash.config.core_type=Meta
+uci set openclash.config.release_branch=dev
+uci set openclash.config.core_version=linux-amd64-v3
+uci commit openclash
