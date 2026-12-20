@@ -13,10 +13,15 @@ qemu = importlib.import_module('qemu-smoke')
 
 def cycle(console, checks, resets):
     for index in range(resets + 1):
-        qemu.boot(console)
+        # The early console is available before even kmodloader on a cold start.
+        # Wait for the kernel bridge event before starting service assertions.
+        console.expect(r'Please press Enter to activate this console', timeout=240)
+        console.expect(r'br-lan: port [0-9]+\(eth0\) entered forwarding state', timeout=180)
+        console.sendline('')
+        console.expect(r'root@[^:\r\n]+:[^\r\n]*# ', timeout=60)
         label = 'cold' if index == 0 else f'warm {index}'
         qemu.check(console, checks, label,
-                   'for i in $(seq 1 50); do test -d /sys/firmware/efi && '
+                   'for i in $(seq 1 25); do test -d /sys/firmware/efi && '
                    'grep -q " /rom squashfs " /proc/mounts && test "$(uname -r)" = 6.12.103 && '
                    'ip addr show br-lan | grep -Fq 10.10.10.2/24 && pidof dnsmasq && pidof dropbear && '
                    'pidof uhttpd && nft list table inet fw4 >/dev/null && exit 0; sleep 1; done; exit 1')
@@ -39,6 +44,7 @@ for mode in modes:
             result = qemu.run_guest(image,output/f'reboot-{label}.log',ovmf,
                                     lambda c,r: cycle(c,r,3 if index == 0 else 0),
                                     disk=Path(tmp)/'test.qcow2',accelerator=mode)
+            print(label, result, flush=True)
             results['checks'][label] = result
             (output/'reboot.json').write_text(json.dumps(results,indent=2))
 fail_unless(all(len(row)==(4 if key.endswith('-0') else 1) and set(row.values())=={'pass'}
