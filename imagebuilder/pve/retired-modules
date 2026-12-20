@@ -1,0 +1,15 @@
+e1000e
+i40e
+igc
+mlx4_core
+mlx4_en
+mlx5_core
+r8101
+r8125
+r8126
+r8168
+tg3
+mt76
+snd
+wireguard
+vxlan

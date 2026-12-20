@@ -1,5 +1,7 @@
 """Allow only upstream release assets matched to a reviewed recipe and trust root."""
 import re
+import tarfile
+import hashlib
 import tempfile
 from pathlib import Path
 from build import download, checksum, fail_unless
@@ -39,7 +41,8 @@ def openlist(report, lock, fetch):
 
 def lucky(report, lock, fetch):
     tag = max(report['Lucky']['stable'], key=version)
-    if version(tag) <= version(lock['minimum']['lucky'].split('-')[0]):
+    installed = version(lock['minimum']['lucky'].split('-')[0])
+    if version(tag) < installed or (version(tag) == installed and 'beta/' not in lock['release_url']):
         return
     root = f'https://release.66666.host/{tag}/'
     repo = 'gdy666/luci-app-lucky'
@@ -52,6 +55,10 @@ def lucky(report, lock, fetch):
         lock['source'] = source(repo,report[repo]['head'])
         binary = root+f'{tag[1:]}_lucky/lucky_{tag[1:]}_Linux_x86_64.tar.gz'
         lock['binary'] = [binary,checksum(download(binary,work/'binary.tar.gz'))]
+        with tarfile.open(work/'binary.tar.gz') as archive:
+            member = archive.getmember('lucky')
+            fail_unless(member.isfile(), 'Expected regular Lucky binary')
+            lock['binary_sha256'] = hashlib.file_digest(archive.extractfile(member), 'sha256').hexdigest()
         for name in lock['apks']:
             directory = 'apk/lucky/x86_64/' if name=='lucky' else 'apk/'
             pattern = r'href="[.]/('+re.escape(name)+r'-[0-9][A-Za-z0-9._~-]*\.apk)"'

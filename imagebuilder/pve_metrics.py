@@ -4,7 +4,7 @@ import re
 import struct
 import subprocess
 import zlib
-from build import HERE, RELEASE, apk_metadata, fail_unless, checksum
+from build import PLUGINS, HERE, RELEASE, apk_metadata, fail_unless, checksum
 
 
 def layout(disk):
@@ -67,12 +67,19 @@ def metrics(ib, output, disk, raw, current):
     listing = subprocess.check_output(['unsquashfs', '-offset', str(start*512), '-ls', disk],text=True).splitlines()
     modules = sorted(x for x in listing if re.search(r'\.ko(\.\w+)?$', x))
     (output/'kernel-modules.txt').write_text('\n'.join(modules)+'\n')
+    retired = set((HERE/'pve/retired-modules').read_text().split())
+    report['resident_forbidden_rom'] = sorted(retired & {x.split('/')[-1].split('.')[0].replace('-','_') for x in modules})
     report['modules'] = len(modules)
+    import hashlib
+    binary = subprocess.check_output(['unsquashfs','-offset',str(start*512),'-cat',disk,'usr/bin/lucky'])
+    report['lucky_binary'] = hashlib.sha256(binary).hexdigest()
+    fail_unless(report['lucky_binary'] == PLUGINS['lucky']['binary_sha256'], 'Lucky binary mismatch')
+    fail_unless(current['lucky'] == PLUGINS['lucky']['minimum']['lucky'], 'Lucky registration mismatch')
+    report['kmod_packages'] = sum(k.startswith('kmod-') for k in current)
     (output/'pve-static.json').write_text(json.dumps(report, indent=2))
     print('PVE static', report)
     fail_unless(not report['uncovered'], 'Missing package metadata')
-    fail_unless(any(x.endswith('/igb.ko') for x in modules) and
-                not any(re.search(r'/(mlx4_en|mt76|r8125|snd|wireguard|vxlan)\.ko', x) for x in modules),
+    fail_unless(any(x.endswith('/igb.ko') for x in modules) and not report['resident_forbidden_rom'],
                 'Unexpected ROM driver inventory')
 
 

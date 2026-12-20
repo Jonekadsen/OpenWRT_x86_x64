@@ -61,6 +61,16 @@ class PVETests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 layout(path)
 
+    def test_size_review(self):
+        from volume import compare_volume, KEYS
+        base = dict.fromkeys(KEYS,100)
+        base['sizes'] = {'one':10}
+        packages = {'one':dict(size=12),'two':dict(size=30)}
+        report = compare_volume(dict(base,apk_bytes=111),packages,base)
+        self.assertEqual(report['review'], ['apk_bytes'])
+        self.assertEqual(report['growth_bytes'], {'two':30,'one':2})
+        self.assertFalse(compare_volume(base,packages,base)['review'])
+
     def test_propose(self):
         seen = []
         commit = '1'*40

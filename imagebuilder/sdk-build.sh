@@ -65,7 +65,7 @@ for plugin in "$@"; do
             tarball=${lucky_url##*/}
             [[ "$tarball" =~ ^lucky_([0-9]+[.][0-9]+[.][0-9]+)_Linux_x86_64[.]tar[.]gz$ ]]
             version=${BASH_REMATCH[1]}
-            [[ "$lucky_url" == "https://release.66666.host/v$version/${version}_lucky/$tarball" ]]
+            [[ "$lucky_url" == "https://release.66666.host/v$version/${version}_lucky/$tarball" || "$lucky_url" == "https://release.66666.host/v3.10.0beta/3.10.0_lucky/lucky_3.10.0_Linux_x86_64.tar.gz" ]]
             cp "$incoming/$tarball" dl/
             hash=$(sha256sum "$incoming/$tarball" | cut -d' ' -f1)
             sed -i -e "s/^PKG_VERSION:=.*/PKG_VERSION:=$version/" \

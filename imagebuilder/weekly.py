@@ -57,6 +57,11 @@ def restore(repo):
         data = base64.b64decode(blob['content'])
         oid = subprocess.check_output(['git', 'hash-object', '--stdin'], input=data).decode().strip()
         require(blob['sha'] == oid and oid, 'Tag blob mismatch: ' + name)
+        if name == 'plugins-lock.json':
+            version = json.loads(data)['lucky']['minimum']['lucky'].split('-')[0]
+            if tuple(map(int,version.split('.'))) < (3,10,0):
+                summary('旧发布低于 PVE Lucky 下限，使用本分支已审核插件锁')
+                continue
         (ROOT / name).write_bytes(data)
     validate_inventory(ROOT)
     summary('已核验上次发布的锁定文件和索引清单 ' + tag)
@@ -143,6 +148,9 @@ def publish(repo):
     require(static['img_sha256'] == sha and not static['uncovered'], 'PVE audit mismatch')
     review = read(folder / 'pve-diff.json')
     require(not any(review[k] for k in ('added', 'missing', 'returned')), 'Review PVE package changes')
+    require(re.fullmatch(r'https://release[.]66666[.]host/v[0-9]+[.][0-9]+[.][0-9]+/',
+                         read(folder/'plugins-lock.json')['lucky']['release_url']),
+            'Lucky prerelease requires review, refusing automatic stable publication')
     validate_inventory(folder)
     qcow = folder / (image.name.removesuffix('.img.gz') + '.qcow2')
     require(qcow.name == info['qemu_image'] and digest(qcow) == trace['images']['qemu_image'],

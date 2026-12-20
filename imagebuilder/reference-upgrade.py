@@ -94,6 +94,7 @@ def check_upgraded_guest(console, results):
         QEMU.check(console, results, 'OpenList SQLite integrity and records ' + action,
                    'test "$(sqlite3 /etc/openlist/data.db "pragma integrity_check; select username from x_users where id=81; '
                    'select mount_path from x_storages where id=81;" | xargs)" = "ok migration_fixture /migration-fixture"')
+    QEMU.module_checks(console, results)
     QEMU.check(console, results, 'Core services in the upgraded APK database',
                'for pkg in luci-app-openclash lucky openlist frps; do apk info -e "$pkg" || exit 1; done')
 

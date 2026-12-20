@@ -174,7 +174,7 @@ jobs:
       - name: 归档本地验收工具
         if: always()
         run: |
-          cp imagebuilder/{accept.sh,MIGRATION.md,TRANSLATIONS.md,PACKAGE-DIFF.md,PHASE4.md} "$OUTPUT/"
+          cp imagebuilder/{accept.sh,boot-probe.sh,MIGRATION.md,TRANSLATIONS.md,PACKAGE-DIFF.md,PHASE4.md} "$OUTPUT/"
           if [[ -d reports ]]; then
             cp reports/*-update.json imagebuilder/feed-inventory.json.gz "$OUTPUT/"
           fi

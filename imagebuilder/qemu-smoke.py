@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pexpect
 
-from build import RELEASE, fail_unless, run
+from build import HERE, RELEASE, fail_unless, run
 
 
 def boot(console):
@@ -34,6 +34,22 @@ def file_command(path, *lines):
     return f'printf \'%s\\n\' {shlex.join(lines)} > {shlex.quote(path)}'
 
 
+def module_checks(console, results):
+    names = (HERE/'pve/retired-modules').read_text().split()
+    fail_unless(all(re.fullmatch('[a-z0-9_]+', x) for x in names), 'Invalid driver name')
+    check(console, results, 'No retired drivers in sysfs or lsmod',
+          'lsmod >/tmp/lsmod-check && grep -q "^igb " /tmp/lsmod-check || exit 1; '
+          f'for m in {" ".join(names)}; do test ! -d /sys/module/$m && '
+          '! grep -q "^$m " /tmp/lsmod-check || exit 1; done')
+    check(console, results, 'No module whiteouts or overlay module copies',
+          'd=/overlay/upper/lib/modules; test ! -d "$d" || '
+          '{ find "$d" -type c >/tmp/chars && find "$d" -name "*.ko*" >/tmp/kos && '
+          'test ! -s /tmp/chars && test ! -s /tmp/kos; }')
+    check(console, results, 'Fullcone NAT and firewall4',
+          'fw4 check && apk info -e kmod-nft-fullcone && '
+          'echo "table ip pveprobe { chain src { type nat hook postrouting priority 100; fullcone; }; }" | nft -c -f -')
+
+
 def smoke(console, results):
     boot(console)
     kernel = RELEASE['kernel'].split('~', 1)[0]
@@ -52,6 +68,7 @@ def smoke(console, results):
           'ip -6 addr show br-lan | grep -q inet6')
     check(console, results, 'Expected guest CPU and no inactive backup core in ROM',
           'grep -qw avx2 /proc/cpuinfo && test "$(find /rom/etc/openclash/core -type f | wc -l)" -eq 1')
+    module_checks(console, results)
     check(console, results, 'No historical configs on clean boot',
           'for x in ddns passwall passwall_server mosdns nikki; do test ! -e /etc/config/$x || exit 1; done')
     check(console, results, 'Stock sysupgrade GPT detection',
@@ -130,6 +147,11 @@ def smoke(console, results):
           'core=$!; for n in $(seq 1 15); do '
           'curl --noproxy "" -fsS -m 2 -x http://127.0.0.1:17890 http://10.10.10.2/ -o /tmp/proxy.html && '
           'test -s /tmp/proxy.html && { kill "$core"; exit 0; }; sleep 1; done; kill "$core"; exit 1')
+    plugins = json.loads((Path(sys.argv[1])/'plugins-lock.json').read_text())
+    lucky = plugins['lucky']
+    check(console, results, 'Signed Lucky executable equals official Linux archive',
+          f'echo "{lucky["binary_sha256"]}  /usr/bin/lucky" | sha256sum -c && '
+          f'apk info -e "lucky={lucky["minimum"]["lucky"]}"')
     check(console, results, 'Lucky procd service',
           'uci set lucky.@lucky[0].enabled=1 && '
           'uci set lucky.@lucky[0].configdir=/tmp/migration-lucky && /etc/init.d/lucky start && '
@@ -142,7 +164,7 @@ def smoke(console, results):
           'curl -fsS -m 2 http://127.0.0.1:16601/ -o /tmp/lucky.html && test -s /tmp/lucky.html && exit 0; '
           'sleep 1; done; exit 1')
     check(console, results, 'OpenList HTTP service with fresh database',
-          'openlist version && uci set openlist.@openlist[0].enabled=1 && '
+          f'openlist version | grep -F "Version: v{plugins["openlist"]["minimum"]["openlist"].split("-")[0]}" && uci set openlist.@openlist[0].enabled=1 && '
           'uci set openlist.@openlist[0].data_dir=/tmp/migration-openlist && /etc/init.d/openlist start && '
           'for n in $(seq 1 30); do wget -q -T 2 -O /dev/null http://127.0.0.1:5244/ && exit 0; '
           'sleep 1; done; exit 1')
@@ -189,6 +211,11 @@ def check_preserved_config(console, results):
           'test "$(uci get luci.main.mediaurlbase)" = /luci-static/bootstrap')
 
 
+    check(console, results, 'Restored OpenClash enable flag and profile',
+          'test "$(uci get openclash.config.enable)" = 1 && test -s /etc/openclash/config/pve.yaml')
+    console.expect(r'br-lan: port [0-9]+\(eth0\) entered forwarding state',timeout=150)
+    check(console, results, 'OpenClash init reached',
+          'for n in $(seq 1 55); do test -s /tmp/openclash.log && exit 0; sleep 1; done; exit 1')
     check(console, results, 'OpenClash automatic core startup after cold boot',
           'for n in $(seq 1 58); do pidof clash && exit 0; sleep 1; done; '
           'grep -E "Step [0-9]|Error" /tmp/openclash.log | tail -12; exit 1')

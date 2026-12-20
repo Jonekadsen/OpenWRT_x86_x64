@@ -79,6 +79,7 @@ class WeeklyTests(unittest.TestCase):
                 'provenance':dict(run='1',images=dict(raw_image=sha,qemu_image=disk),firmware_commit='commit'),
                 'qemu-results':dict(checks=dict(boot='pass')),
                 'reference-upgrade':dict(checks=dict(upgrade='pass'),target_sha256=sha),
+                'plugins-lock':dict(lucky=dict(release_url='https://release.66666.host/v3.10.0/')),
                 'pve-static':dict(img_sha256=sha,uncovered=[]),
                 'pve-diff':dict(added=[],missing=[],returned=[]),
                 'migration-diff':dict(missing_required=[],unexpected_explicit_removals=[],downgraded={})
