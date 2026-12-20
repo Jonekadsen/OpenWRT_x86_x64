@@ -75,7 +75,7 @@ def smoke(console, results):
     check(console, results, 'Synthetic WAN gateway and default route',
           'uci set network.probe=route && uci set network.probe.interface=wan && '
           'uci set network.probe.target=0.0.0.0/0 && uci set network.probe.gateway=10.0.2.2 && '
-          'ubus call network reload || exit 1; for n in $(seq 1 15); do '
+          'uci commit network && ubus call network reload || exit 1; for n in $(seq 1 15); do '
           'ip route get 203.0.113.1 | grep -F "via 10.0.2.2 dev eth1" && exit 0; sleep 1; done; ip route; exit 1')
     check(console, results, 'Local DNS resolution',
           'nslookup localhost 10.10.10.2 | grep -F 127.0.0.1')

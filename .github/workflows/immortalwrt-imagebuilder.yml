@@ -3,6 +3,9 @@ name: ImmortalWrt Official ImageBuilder
 on:
   workflow_call:
     inputs:
+      core_mode:
+        type: string
+        default: Smart
       candidate:
         type: string
         required: true
@@ -95,6 +98,10 @@ jobs:
             file wget curl zstd xz-utils jq genisoimage qemu-utils \
             qemu-system-x86 ovmf
           command -v mkisofs
+          if [[ -c /dev/kvm && ! -w /dev/kvm ]]; then
+            sudo apt-get install -y acl
+            sudo setfacl -m u:"$USER":rw /dev/kvm
+          fi
 
       - name: Verify the source run for the QEMU replay
         if: inputs.retest_run_id != ''
