@@ -39,3 +39,9 @@
 ### Smart 兼容性
 
 用锁定的 1.19.34 运行带 type: smart、proxies: [DIRECT] 策略组的合成 YAML，校验明确返回 unsupported type: smart。OpenClash init 在 smart_enable=1 或 core_type=Smart 时检查版本中的 smart/oix 标识，找不到时可能尝试联网下载。升级前在断网克隆机停止 OpenClash 并关闭自动启动，单独保存 /etc/openclash/core/clash_meta、实际软链接目标、模型、策略组和校验值，若使用 /tmp 或外置目录须独立持久化。检查归档中包含所需文件，恢复已确认来源的原核心与模型，核对 SHA256 后再试运行原配置。无法恢复时回滚，避免静默换用标准核心。不要上传任何实际配置。
+
+## 第三阶段整合候选
+
+新装 LAN 为 10.10.10.2，掩码 255.255.255.0。默认地址池 10.10.10.100 至 10.10.10.249。隔离测试时可将管理机设为同网段空闲地址。自定义地址、主题、主机名和 ULA 通过保留配置迁移。
+
+默认 Smart 使用 OpenClash 官方 core 分支固定提交的 linux-amd64-compatible 静态核心，支持 gVisor 和 LightGBM。Standard 为可选的普通 Mihomo。Smart 核心与 Model.bin 的来源和 SHA256 见 plugins-lock.json。升级前必须在旧机核实 sysupgrade -l 包含 /etc/config/openclash、/etc/openclash/core/clash_meta、/etc/openclash/Model.bin 和自己的规则与数据。未列入时先在克隆机将这些路径逐行加入 /etc/sysupgrade.conf 并再次核对备份。临时目录、软链接目标和外置模型必须另存。升级测试使用合成标记文件验证覆盖优先级，真实旧核心需在本地核对摘要并试跑。不要在保留 Smart 配置时选择 Standard。

@@ -164,7 +164,7 @@ jobs:
       - name: 归档本地验收工具
         if: always()
         run: |
-          cp imagebuilder/{accept.sh,MIGRATION.md} "$OUTPUT/"
+          cp imagebuilder/{accept.sh,MIGRATION.md,TRANSLATIONS.md} "$OUTPUT/"
           if [[ -d reports ]]; then cp reports/*-update.json "$OUTPUT/"; fi
       - name: 中文构建报告与兼容性审计
         if: always()
