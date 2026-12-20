@@ -88,3 +88,42 @@ def audit(output, current, baseline):
     print('PVE diff', delta)
     fail_unless(not extra and not missing, 'Package set changed, review pve-diff.json before accepting')
     (output/'luci-apps.txt').write_text(''.join(k+' - '+v+'\n' for k,v in sorted(current.items()) if k.startswith('luci-app-')))
+
+
+def complete_gpt(disk):
+    """Repair only a known ptgen layout with an empty tail. Keep disk length and all GUIDs."""
+    size = disk.stat().st_size
+    last = size // 512 - 1
+    with disk.open('r+b') as f:
+        mbr = bytearray(f.read(512))
+        primary = bytearray(f.read(512))
+        table = f.read(128*128)
+        original_crc, = struct.unpack_from('<I', primary, 16)
+        primary[16:20] = bytes(4)
+        fail_unless(primary[:8] == b'EFI PART' and zlib.crc32(primary[:92]) == original_crc and
+                    struct.unpack_from('<QIII', primary, 72) == (2, 128, 128, zlib.crc32(table)),
+                    'Invalid source GPT')
+        own, other, first, end = struct.unpack_from('<QQQQ', primary, 24)
+        if other == last:
+            f.seek(last*512)
+            if f.read(8) == b'EFI PART':
+                return layout(disk)
+        fail_unless(own == 1 and first == 34 and end + 33 == other <= last and
+                    last-other <= 63 and mbr[450] == 238 and
+                    struct.unpack_from('<II', mbr, 454) == (1, other), 'Unknown source geometry')
+        f.seek((end+1)*512)
+        fail_unless(not any(f.read()), 'Refuse to overwrite nonempty GPT tail')
+        struct.pack_into('<I', mbr, 458, last)
+        f.seek(0)
+        f.write(mbr)
+        for index, alternate, offset in [(1,last,2),(last,1,last-32)]:
+            h = primary.copy()
+            struct.pack_into('<QQ', h, 24, index, alternate)
+            struct.pack_into('<Q', h, 48, last-33)
+            struct.pack_into('<Q', h, 72, offset)
+            struct.pack_into('<I', h, 16, zlib.crc32(h[:92]))
+            f.seek(index*512)
+            f.write(h)
+        f.seek((last-32)*512)
+        f.write(table)
+    return layout(disk)

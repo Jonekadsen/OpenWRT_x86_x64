@@ -119,7 +119,11 @@ def main():
     fail_unless('/boot/vmlinuz' in iso_listing.splitlines(), 'EFI ISO has no vmlinuz')
     fail_unless('/boot/grub/isoboot.img' in iso_listing.splitlines(), 'EFI ISO has no EFI boot image')
     (output / 'iso-contents.txt').write_text(iso_listing)
-    shutil.copyfile(raw, output / raw.name)
+    sums = images / 'sha256sums'
+    expected = {line.split(maxsplit=1)[1].lstrip('*'): line.split()[0]
+                for line in sums.read_text().splitlines() if line.strip()}
+    fail_unless(checksum(raw) == expected[raw.name], 'ImageBuilder raw image checksum mismatch')
+    source_hash = checksum(raw)
     qcow = output / raw.name.replace('.img.gz', '.qcow2')
     disk = ib.parent / 'disk.raw'
     with disk.open('wb') as target:
@@ -135,6 +139,13 @@ def main():
         rootfs_bytes = (last - first + 1) * 512
     fail_unless(rootfs_bytes == RELEASE['rootfs_mib'] * 1024**2,
                 f'Unexpected root partition size: {rootfs_bytes} bytes')
+    from pve_metrics import complete_gpt
+    complete_gpt(disk)
+    run('sgdisk', '-v', disk)
+    raw = output / raw.name
+    with raw.open('wb') as target:
+        subprocess.run(['gzip', '-n', '-6', '-c', disk], stdout=target, check=True)
+    run('gzip', '-t', raw)
     run('qemu-img', 'convert', '-f', 'raw', '-O', 'qcow2', disk, qcow)
     metrics(ib, output, disk, raw, current)
     disk.unlink()
@@ -142,17 +153,13 @@ def main():
     image_info = json.loads(run('qemu-img', 'info', '--output=json', qcow, capture=True))
     fail_unless(RELEASE['rootfs_mib'] * 1024**2 < image_info['virtual-size'] <= 2 * 1024**3,
                 'Image does not fit the expected 2 GiB disk')
-    sums = images / 'sha256sums'
-    expected = {line.split(maxsplit=1)[1].lstrip('*'): line.split()[0]
-                for line in sums.read_text().splitlines() if line.strip()}
-    fail_unless(checksum(raw) == expected[raw.name], 'ImageBuilder raw image checksum mismatch')
     for name in ('release-lock.json', 'plugins-lock.json', 'package-policy.json'):
         shutil.copyfile(HERE / name, output / name)
     info = {
         'release': RELEASE['version'], 'revision': RELEASE['revision'], 'target': RELEASE['target'],
         'profile': RELEASE['profile'], 'filesystem': RELEASE['filesystem'], 'boot': 'UEFI',
         'kernel_abi': RELEASE['kernel'], 'rootfs_mib': RELEASE['rootfs_mib'], 'rootfs_bytes': rootfs_bytes,
-        'raw_image': raw.name, 'qemu_image': qcow.name, 'virtual_bytes': image_info['virtual-size'],
+        'imagebuilder_sha256': source_hash, 'raw_image': raw.name, 'qemu_image': qcow.name, 'virtual_bytes': image_info['virtual-size'],
         'package_count': delta['image_count'], 'commit': run('git', 'rev-parse', 'HEAD', cwd=HERE, capture=True).strip(),
     }
     (output / 'build-info.json').write_text(json.dumps(info, indent=2) + '\n')

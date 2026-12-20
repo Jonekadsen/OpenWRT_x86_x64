@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 import json
 import shlex
+import re
+import socket
 import shutil
 import sys
 import tempfile
@@ -49,9 +51,18 @@ def smoke(console, results):
           'test -n "$(uci get network.globals.ula_prefix)" && '
           'ip -6 addr show br-lan | grep -q inet6')
     check(console, results, 'Guest agent and F2FS overlay',
-          'pidof qemu-ga && grep -q " /overlay f2fs " /proc/mounts && test -b /dev/vda2')
+          'for n in $(seq 1 30); do pidof qemu-ga && break; sleep 1; done; pidof qemu-ga && grep -q " /overlay f2fs " /proc/mounts && test -b /dev/vda2')
     check(console, results, 'No historical configs on clean boot',
           'for x in ddns passwall passwall_server mosdns nikki; do test ! -e /etc/config/$x || exit 1; done')
+    check(console, results, 'Stock sysupgrade GPT detection',
+          '. /lib/functions.sh && . /lib/upgrade/common.sh && export_bootdevice && '
+          'export_partdevice diskdev 0 && export_partdevice rootdev 2 && test -b "/dev/$diskdev" && '
+          'test "$diskdev" = vda && test "$rootdev" = vda2')
+    check(console, results, 'Backup coverage and no module overlay',
+          'mkdir -p /etc/openlist /etc/config/lucky.daji /etc/openclash/custom /etc/crontabs && '
+          'for d in /etc/openlist /etc/config/lucky.daji /etc/openclash/custom /etc/crontabs; do '
+          'echo sample > "$d/pve-probe"; sysupgrade -l | grep -Fq "$d/pve-probe" || exit 1; '
+          'rm "$d/pve-probe"; done; ! sysupgrade -l | grep -E "^(overlay/|lib/modules/)"')
     check(console, results, 'PPP, PPPoE, TUN and nftables',
           'test -c /dev/ppp && test -c /dev/net/tun && test -x /lib/netifd/ppp-up && '
           'ls /usr/lib/pppd/*/*pppoe*.so >/dev/null && '
@@ -203,11 +214,24 @@ def run_guest(image, serial_log, ovmf, exercise, *, disk=None, payload=None, no_
             console.logfile_read = serial
             try:
                 exercise(console, results)
+                if exercise is smoke:
+                    with socket.socket(socket.AF_UNIX) as agent:
+                        agent.settimeout(8)
+                        agent.connect(temp + '/ga.sock')
+                        agent.sendall(b'{"execute":"guest-ping"}\n')
+                        response = json.loads(agent.makefile().readline())
+                        results['Guest Agent ping'] = 'pass' if response.get('return') == {} else 'fail'
+            except (OSError, ValueError) as error:
+                results['Guest I/O'] = 'fail (' + str(error) + ')'
             except (pexpect.EOF, pexpect.TIMEOUT) as error:
                 results['Console'] = f'fail ({type(error).__name__})'
                 print(f'QEMU console ended or timed out after {len(results) - 1} checks', flush=True)
             finally:
                 console.close(force=True)
+    if exercise in (smoke, check_preserved_config):
+        text = serial_log.read_text(errors='replace')
+        errors = re.findall(r'kmodloader: failed to open .*?\.ko|mount_root: failed to launch kmodloader', text)
+        results['Module scan ' + serial_log.stem] = 'fail' if errors else 'pass'
     return results
 
 

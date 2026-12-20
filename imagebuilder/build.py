@@ -198,7 +198,7 @@ def resolve_packages(ib, output, profile, installed):
     defaults.update(profile['device_packages'])
     defaults -= {name[1:] for name in defaults if name.startswith('-')}
     defaults = {name for name in defaults if not name.startswith('-')}
-    additions = world - {'nftables', 'luci-app-argon-config'}
+    additions = world
     explicit = defaults & removed
     required = set(POLICY['required']) | installed.keys()
     selected = additions | defaults | required | {'kernel'}

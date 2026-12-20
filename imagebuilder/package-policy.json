@@ -13,7 +13,7 @@
     "unetd", "unet-cli", "luci-proto-unet", "luci-app-modem", "luci-app-hypermodem",
     "luci-proto-3g", "luci-proto-mbim", "luci-proto-modemmanager", "luci-proto-qmi", "luci-proto-quectel",
     "luci-proto-ncm", "modemmanager", "comgt", "chat", "wwan", "umbim", "uqmi", "quectel-cm",
-    "libmbim", "libqmi", "libqrtr-glib", "sms-tool", "kmod-pcie_mhi", "kmod-usb-acm",
+    "libmbim", "libqmi", "libqrtr-glib", "sms-tool", "kmod-pcie_mhi",
     "kmod-usb-wdm", "kmod-usb-serial-option", "kmod-usb-serial-qualcomm", "kmod-usb-serial-wwan",
     "kmod-usb-net-cdc-mbim", "kmod-usb-net-huawei-cdc-ncm", "kmod-usb-net-sierrawireless",
     "kmod-usb-net-qmi-wwan", "kmod-usb-net-qmi-wwan-fibocom", "kmod-usb-net-qmi-wwan-quectel"
