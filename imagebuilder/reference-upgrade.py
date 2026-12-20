@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import importlib
+import os
 import json
 import subprocess
 import sys
@@ -63,12 +64,13 @@ def upgrade(console, results, candidate, digest):
                'sleep 2 && test ! -e /etc/crontabs/cron.update && exit 0; sleep 1; done; exit 1')
     QEMU.check(console, results, 'Verify Cron and SQLite in sysupgrade backup',
                'echo "17 4 * * 1 /bin/true # pve-test" >> /etc/crontabs/root && '
-               'sysupgrade -b /tmp/backup-test.tar.gz && tar -tzf /tmp/backup-test.tar.gz >/tmp/members && '
+               'sysupgrade -b /tmp/backup-test.tar.gz && gzip -t /tmp/backup-test.tar.gz && tar -tzf /tmp/backup-test.tar.gz >/tmp/members && '
                'grep -q "etc/crontabs/root$" /tmp/members && grep -q "etc/openlist/data.db$" /tmp/members && '
                'test "$(grep -c "etc/config/lucky.daji/data-" /tmp/members)" = 56 && '
                '! grep -E "(cron.update|lib/modules/|overlay/)" /tmp/members')
     fail_unless(all(v == 'pass' for v in results.values()), 'Source backup check failed')
-    console.sendline('sysupgrade /tmp/candidate.img.gz')
+    # Reuse exactly the inspected backup. A second walk races transient cron.update.
+    console.sendline('sysupgrade -f /tmp/backup-test.tar.gz /tmp/candidate.img.gz')
     outcome = console.expect([pexpect.EOF, 'Failed to create the configuration backup'], timeout=240)
     fail_unless(outcome == 0, 'Source firmware could not create backup')
 
@@ -123,6 +125,8 @@ def main():
     ovmf = Path(sys.argv[2]) if len(sys.argv) > 2 else Path('/usr/share/OVMF')
     candidate, = output.glob('*squashfs-combined-efi.img.gz')
     digest = checksum(candidate)
+    accel = 'kvm' if os.access('/dev/kvm', os.R_OK | os.W_OK) else 'tcg'
+    print('Reference upgrade accelerator', accel, flush=True)
     with tempfile.TemporaryDirectory(prefix='immortalwrt-reference-') as temporary:
         work = Path(temporary)
         if len(sys.argv) > 3:
@@ -142,11 +146,12 @@ def main():
         disk = work / 'guest.qcow2'
         results = QEMU.run_guest(reference, output / 'reference-upgrade-serial.log', ovmf,
                                  lambda console, checks: upgrade(console, checks, candidate, digest),
-                                 disk=disk, payload=candidate, no_reboot=True)
+                                 accelerator=accel, disk=disk, payload=candidate, no_reboot=True)
         if results and all(status == 'pass' for status in results.values()):
             results.update(QEMU.run_guest(reference, output / 'reference-after-upgrade-serial.log', ovmf,
-                                          check_upgraded_guest, disk=disk))
+                                          check_upgraded_guest, accelerator=accel, disk=disk))
     (output / 'reference-upgrade.json').write_text(json.dumps({
+        'accelerator': accel,
         'original_release_revision': ORIGINAL_REVISION,
         'target_sha256': digest,
         'checks': results,

@@ -163,7 +163,12 @@ jobs:
         if: inputs.test_reference_upgrade || needs.discover.outputs.changed == 'yes'
         run: |
           set -o pipefail
-          python3 -u imagebuilder/reference-upgrade.py "$OUTPUT" 2>&1 | tee "$OUTPUT/reference-upgrade.log"
+          if [[ -c /dev/kvm ]] && getent group kvm; then
+            sudo usermod -aG kvm "$USER"
+            sg kvm -c 'python3 -u imagebuilder/reference-upgrade.py "$OUTPUT"' 2>&1 | tee "$OUTPUT/reference-upgrade.log"
+          else
+            python3 -u imagebuilder/reference-upgrade.py "$OUTPUT" 2>&1 | tee "$OUTPUT/reference-upgrade.log"
+          fi
 
       - name: 冷启动与热重启矩阵
         env:
