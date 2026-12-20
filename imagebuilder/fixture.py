@@ -21,6 +21,7 @@ def database():
             CREATE TABLE x_storages (id integer PRIMARY KEY, mount_path text UNIQUE, driver text,
                 addition text, disabled numeric, status text);
             INSERT INTO x_storages VALUES(81,'/migration-fixture','Local','{}',1,'disabled');
+            INSERT INTO x_storages VALUES(82,'/migration-second','Local','{}',1,'disabled');
         """)
         backup = Path(tmp)/'backup.db'
         copy = sqlite3.connect(backup)

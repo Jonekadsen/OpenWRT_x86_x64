@@ -47,6 +47,8 @@ def upgrade(console, results, candidate, digest):
                'echo preserved-model > /etc/openclash/Model.bin && '
                'uci set openclash.config.enable=0 && uci set openclash.config.smart_enable=1 && uci commit openclash && '
                'echo /etc/openclash/core/ >> /etc/sysupgrade.conf && echo /etc/openclash/Model.bin >> /etc/sysupgrade.conf')
+    QEMU.check(console, results, 'Synthetic Lucky data set',
+               'for n in $(seq 1 56); do echo "fixture-$n" > /etc/config/lucky.daji/data-$n || exit 1; done')
     encoded = database()
     for offset in range(0, len(encoded), 320):
         QEMU.check(console, results, f'SQLite backup chunk {offset}',
@@ -63,6 +65,7 @@ def upgrade(console, results, candidate, digest):
                'echo "17 4 * * 1 /bin/true # pve-test" >> /etc/crontabs/root && '
                'sysupgrade -b /tmp/backup-test.tar.gz && tar -tzf /tmp/backup-test.tar.gz >/tmp/members && '
                'grep -q "etc/crontabs/root$" /tmp/members && grep -q "etc/openlist/data.db$" /tmp/members && '
+               'test "$(grep -c "etc/config/lucky.daji/data-" /tmp/members)" = 56 && '
                '! grep -E "(cron.update|lib/modules/|overlay/)" /tmp/members')
     fail_unless(all(v == 'pass' for v in results.values()), 'Source backup check failed')
     console.sendline('sysupgrade /tmp/candidate.img.gz')
@@ -105,7 +108,9 @@ def check_upgraded_guest(console, results):
                    'curl -fsS -m 3 http://127.0.0.1:5244/ >/dev/null')
         QEMU.check(console, results, 'OpenList SQLite integrity and records ' + action,
                    'test "$(sqlite3 /etc/openlist/data.db "pragma integrity_check; select username from x_users where id=81; '
-                   'select mount_path from x_storages where id=81;" | xargs)" = "ok migration_fixture /migration-fixture"')
+                   'select mount_path from x_storages where id in (81,82) order by id;" | xargs)" = "ok migration_fixture /migration-fixture /migration-second"')
+    QEMU.check(console, results, 'All 56 synthetic Lucky files retained',
+               'for n in $(seq 1 56); do grep -Fxq "fixture-$n" /etc/config/lucky.daji/data-$n || exit 1; done')
     QEMU.check(console, results, 'Restored Cron task',
                'grep -Fq "/bin/true # pve-test" /etc/crontabs/root')
     QEMU.module_checks(console, results)
@@ -120,7 +125,11 @@ def main():
     digest = checksum(candidate)
     with tempfile.TemporaryDirectory(prefix='immortalwrt-reference-') as temporary:
         work = Path(temporary)
-        original = download(ORIGINAL_URL, work / 'original.img.gz', ORIGINAL_SHA256)
+        if len(sys.argv) > 3:
+            original = Path(sys.argv[3])
+            fail_unless(checksum(original) == ORIGINAL_SHA256, 'Reference digest mismatch')
+        else:
+            original = download(ORIGINAL_URL, work / 'original.img.gz', ORIGINAL_SHA256)
         raw = work / 'original.img'
         with raw.open('wb') as disk:
             decoded = subprocess.run(['gzip', '-dc', original], stdout=disk, stderr=subprocess.PIPE, text=True)
