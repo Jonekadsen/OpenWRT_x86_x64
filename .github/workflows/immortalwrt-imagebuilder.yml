@@ -172,8 +172,9 @@ jobs:
 
       - name: 冷启动与热重启矩阵
         env:
+          PVE_WEEKLY: ${{ needs.discover.outputs.changed == 'yes' && !inputs.reboot_matrix }}
           SERIAL_TCG: ${{ inputs.retest_run_id != '' }}
-        if: always() && inputs.reboot_matrix && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success')
+        if: always() && (inputs.reboot_matrix || needs.discover.outputs.changed == 'yes') && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success')
         run: |
           if [[ -c /dev/kvm ]] && getent group kvm; then
             sudo usermod -aG kvm "$USER"

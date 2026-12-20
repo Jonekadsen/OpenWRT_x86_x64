@@ -11,7 +11,7 @@
 2. **配置与数据库**　在源系统先核对 Lucky、OpenList 实际数据目录。停止有写入的服务，在独立本地存储保留整个数据目录与权限。OpenList 默认 /etc/openlist/data.db。可在副本上用 SQLite 的 `.backup` 创建一致性备份，再运行 `PRAGMA integrity_check;`。不要单独复制活动主库或丢弃 WAL。保留历史库和新建库两套副本，分别核对用户、挂载与实际读取。已确认源系统备份列表覆盖 OpenList 和全部 56 个 Lucky 文件。仍须保留独立副本，升级后确认两个存储都能访问，Lucky 配置、证书和转发正常。
 3. **备份核对**　仅在本地检查 `sysupgrade -l`，再用 `sysupgrade -b /tmp/pve-backup.tar.gz` 备份并转移到安全存储。查看归档成员，覆盖 /etc/config、/etc/dropbear、/etc/crontabs、/etc/openclash、/etc/config/lucky.daji、/etc/openlist、/etc/samba、FRPS 实际配置和自定义 SSH 文件。目标固件新增 keep.d 仅能影响之后的备份。本次备份由源系统决定。缺项单独保留，避免整份 overlay、模块、旧包数据库和白化设备。检查 firewall include，跳过已废弃的服务，保留 ZeroTier 三项引用。
 4. **克隆验证**　PVE 选择 Q35、OVMF、CPU host、4 核、2048 MiB、2 GiB 磁盘并开启 Guest Agent。克隆升级保留原磁盘控制器。新部署可将 QCOW2 作为已有磁盘导入，设为启动盘，LAN 使用 VirtIO，WAN 初测接隔离网络。先用 `sha256sum` 校验制品。虚拟磁盘比镜像大时，在离线副本上用可信维护环境的 `sgdisk -v` 确认布局，仅在备份完成且确认为备用表位置问题后再评估 `sgdisk -e`，复查 GUID、边界与校验结果。不要调整根分区。
-5. **保留配置升级**　在克隆机上传 IMG.GZ 至 /tmp，核对可用内存和摘要，执行 `sysupgrade -T /tmp/pve.img.gz`。无法识别磁盘、布局变化或日志异常立即停止。确认预检通过且备份可恢复后，仅在克隆机执行 `sysupgrade /tmp/pve.img.gz`。不要使用强制选项或全 Overlay 恢复。系统将重启，用原 LAN 地址连接。
+5. **保留配置升级**　在克隆机上传 IMG.GZ 至 /tmp，核对可用内存和摘要，执行 `sysupgrade -T /tmp/pve.img.gz`。无法识别磁盘、布局变化或日志异常立即停止。确认预检通过且备份可恢复后，仅在克隆机执行 `sysupgrade /tmp/pve.img.gz`。若旧系统 tar 提示 cron.update 消失，应停止操作。等 Cron 启动完成，重新创建备份，核对 gzip 完整性和 tar 清单。需要复用同次已核验备份时，可在副本上执行 `sysupgrade -f /tmp/pve-backup.tar.gz /tmp/pve.img.gz`。小写 -f 指定备份，仍需进行镜像预检。不要使用强制选项或全 Overlay 恢复。系统将重启，用原 LAN 地址连接。
 6. **实机验收**　执行 `sh accept.sh` 和独立只读 `sh boot-probe.sh`，检查 PVE Guest Agent 实际响应、连续冷热启动、I210 直通、PPPoE 重拨、IPv6 PD 和代理、Lucky DDNS 与证书、外部 FRPC、端口映射、Samba 权限及定时任务。确认 OpenClash 订阅可用且无 Smart 策略组。不要把自己的日志、配置、备份或数据库提交到仓库。
 7. **回滚**　断开候选机所有网络并关机。恢复原盘、EFI 变量盘和原数据快照，核实直通设备只有一个使用者。按原顺序启动旧机并复测 WAN、DNS、存储和转发。避免在旧版程序上直接使用已被新版迁移过的数据库。
 

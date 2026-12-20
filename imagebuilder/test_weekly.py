@@ -60,6 +60,11 @@ class WeeklyTests(unittest.TestCase):
         for field in ('📥 固件下载','源码提交','0c4cd0f','6.12.103','2026-12-20 10:29 UTC'):
             self.assertIn(field,notes)
 
+    def test_missing_kvm_or_wrong_disk(self):
+        for sha in ['correct','wrong']:
+            with self.assertRaises(ValueError):
+                weekly.verify_reboot(dict(qcow2_sha256=sha, checks={}), 'correct')
+
     def test_two_images_only(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,
                 GITHUB_REF='refs/heads/main', GITHUB_RUN_ID='1', GITHUB_SHA='commit'):
@@ -80,6 +85,8 @@ class WeeklyTests(unittest.TestCase):
                 'qemu-results':dict(checks=dict(boot='pass')),
                 'reference-upgrade':dict(checks=dict(upgrade='pass'),target_sha256=sha),
                 'plugins-lock':dict(lucky=dict(release_url='https://release.66666.host/v3.10.0/')),
+                'reboot':dict(qcow2_sha256=disk,checks={'kvm-0':{'cold':'pass','warm 1':'pass',
+                    'warm 2':'pass','warm 3':'pass'},'kvm-1':{'cold':'pass'},'kvm-2':{'cold':'pass'}}),
                 'pve-static':dict(img_sha256=sha,uncovered=[]),
                 'pve-diff':dict(added=[],missing=[],returned=[]),
                 'migration-diff':dict(missing_required=[],unexpected_explicit_removals=[],downgraded={})

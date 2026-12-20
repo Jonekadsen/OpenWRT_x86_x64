@@ -6,7 +6,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from build import checksum, fail_unless, run
+from build import RELEASE, checksum, fail_unless, run
 
 qemu = importlib.import_module('qemu-smoke')
 
@@ -22,7 +22,7 @@ def cycle(console, checks, resets):
         label = 'cold' if index == 0 else f'warm {index}'
         qemu.check(console, checks, label,
                    'for i in $(seq 1 25); do test -d /sys/firmware/efi && '
-                   'grep -q " /rom squashfs " /proc/mounts && test "$(uname -r)" = 6.12.103 && '
+                   f'grep -q " /rom squashfs " /proc/mounts && test "$(uname -r)" = {RELEASE["kernel"].split("~")[0]} && '
                    'ip addr show br-lan | grep -Fq 10.10.10.2/24 && pidof dnsmasq && pidof dropbear && '
                    'pidof uhttpd && nft list table inet fw4 >/dev/null && exit 0; sleep 1; done; exit 1')
         if index < resets:
@@ -37,6 +37,9 @@ kvm = os.access('/dev/kvm',os.R_OK | os.W_OK)
 # Retain multithreaded TCG for normal builds and keep both logs for diagnosis.
 modes = ['tcg,thread=single' if kvm and os.getenv('SERIAL_TCG') == 'true' else 'tcg',
          'kvm' if kvm else 'tcg,thread=single']
+if os.getenv('PVE_WEEKLY') == 'true':
+    fail_unless(kvm, 'PVE release requires KVM')
+    modes = ['kvm']
 results = {'qemu':run('qemu-system-x86_64','--version',capture=True),'checks':{},
            'qcow2_sha256':checksum(image),'kvm':kvm,'machine':'q35','disk':'virtio-blk-pci',
            'ovmf':{f.name:checksum(f) for f in ovmf.glob('OVMF_*4M.fd')}}

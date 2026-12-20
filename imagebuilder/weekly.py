@@ -123,6 +123,16 @@ def tag_inputs(folder, tag):
     return commit
 
 
+def verify_reboot(report, qcow_sha):
+    require(report['qcow2_sha256'] == qcow_sha, 'Different reboot image')
+    for index in range(3):
+        expected = {'cold': 'pass'}
+        if index == 0:
+            expected.update({f'warm {n}':'pass' for n in range(1,4)})
+        require(report['checks'].get(f'kvm-{index}') == expected, 'KVM boot matrix incomplete')
+    require(all(set(row.values()) == {'pass'} for row in report['checks'].values()), 'Boot regression')
+
+
 def publish(repo):
     require(os.environ['GITHUB_REF'] == 'refs/heads/main', 'Only main may publish')
     folder = Path('firmware-output')
@@ -155,6 +165,7 @@ def publish(repo):
     qcow = folder / (image.name.removesuffix('.img.gz') + '.qcow2')
     require(qcow.name == info['qemu_image'] and digest(qcow) == trace['images']['qemu_image'],
             'QCOW2 provenance mismatch')
+    verify_reboot(read(folder/'reboot.json'), trace['images']['qemu_image'])
     assets = [image, qcow]
     completed = (folder / 'build-completed-at.txt').read_text().strip()
     title, notes = release_notes(info, completed)
