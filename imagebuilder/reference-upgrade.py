@@ -42,6 +42,11 @@ def upgrade(console, results, candidate, digest):
                'echo "bindPort = 17000" > /etc/config/frps-test.toml && '
                'sysupgrade -l >/tmp/backup-list && grep -q lucky.daji/fixture.txt /tmp/backup-list')
     fail_unless(all(value == 'pass' for value in results.values()), 'Backup preflight failed')
+    QEMU.check(console, results, 'Save existing Smart core and model markers',
+               'mkdir -p /etc/openclash/core && echo preserved-core > /etc/openclash/core/clash_meta && '
+               'echo preserved-model > /etc/openclash/Model.bin && '
+               'uci set openclash.config.enable=0 && uci set openclash.config.smart_enable=1 && uci commit openclash && '
+               'echo /etc/openclash/core/ >> /etc/sysupgrade.conf && echo /etc/openclash/Model.bin >> /etc/sysupgrade.conf')
     encoded = database()
     for offset in range(0, len(encoded), 320):
         QEMU.check(console, results, f'SQLite backup chunk {offset}',
@@ -68,6 +73,9 @@ def check_upgraded_guest(console, results):
                'for d in /etc/config/lucky.daji /etc/openclash/custom /etc/openlist; do '
                'grep -qx migration-probe "$d/fixture.txt" || exit 1; done; '
                'frps verify -c /etc/config/frps-test.toml')
+    QEMU.check(console, results, 'Preserved Smart settings and files',
+               'test "$(uci get openclash.config.smart_enable)" = 1 && '
+               'grep -qx preserved-core /etc/openclash/core/clash_meta && grep -qx preserved-model /etc/openclash/Model.bin')
     for action in ['start', 'restart']:
         QEMU.check(console, results, 'OpenList TLS and HTTP ' + action,
                    'uci set openlist.@openlist[0].enabled=1 && '

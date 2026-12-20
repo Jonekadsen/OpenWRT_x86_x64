@@ -21,7 +21,7 @@ on:
         options: [Smart, Standard]
         default: Smart
       reboot_matrix:
-        description: 在两个全新虚拟磁盘各热重启两次
+        description: 两种加速参数各三次冷启动和三次连续热重启
         type: boolean
         default: false
       test_lucky_sdk:

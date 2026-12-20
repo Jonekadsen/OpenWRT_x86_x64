@@ -10,6 +10,11 @@ check() {
     fi
 }
 echo '克隆机只读验收报告'
+if ip -4 addr show br-lan 2>/dev/null | grep -Fq '10.10.10.2/24'; then
+    echo 'PASS 新装 LAN 地址与掩码'
+else
+    echo 'MANUAL 请核对保留的自定义 LAN 地址和掩码'
+fi
 check UEFI test -d /sys/firmware/efi
 check SquashFS grep -q ' /rom squashfs ' /proc/mounts
 check 内核版本 test "$(uname -r)" = 6.12.103

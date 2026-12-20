@@ -152,7 +152,7 @@ def check_preserved_config(console, results):
           'test "$(uci get luci.main.mediaurlbase)" = /luci-static/bootstrap')
 
 
-def run_guest(image, serial_log, ovmf, exercise, *, disk=None, payload=None, no_reboot=False):
+def run_guest(image, serial_log, ovmf, exercise, *, disk=None, payload=None, no_reboot=False, accelerator='tcg'):
     code = ovmf / 'OVMF_CODE_4M.fd'
     vars_image = ovmf / 'OVMF_VARS_4M.fd'
     if not code.exists():
@@ -165,7 +165,7 @@ def run_guest(image, serial_log, ovmf, exercise, *, disk=None, payload=None, no_
         if not disk.exists():
             run('qemu-img', 'create', '-f', 'qcow2', '-F', 'qcow2', '-b', image, disk, '2G')
         shutil.copyfile(vars_image, variables)
-        arguments = ['-machine', 'q35,accel=tcg', '-cpu', 'max', '-smp', '4', '-m', '2048',
+        arguments = ['-machine', 'q35', '-accel', accelerator, '-cpu', 'host' if accelerator == 'kvm' else 'max', '-smp', '4', '-m', '2048',
                      '-display', 'none', '-vga', 'none', '-monitor', 'none', '-serial', 'stdio',
                      '-drive', f'if=pflash,format=raw,readonly=on,file={code}',
                      '-drive', f'if=pflash,format=raw,file={variables}',
