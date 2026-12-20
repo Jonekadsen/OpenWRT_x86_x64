@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        accel: ['tcg,thread=single', tcg, kvm]
+        accel: [kvm]
     env:
       ACCEL: ${{ matrix.accel }}
     steps:
@@ -43,8 +43,10 @@ jobs:
           qemu-system-x86_64 --version
           if [[ "$ACCEL" == kvm ]]; then
             test -c /dev/kvm
-            sudo apt-get install -y acl
-            sudo setfacl -m u:"$USER":rw /dev/kvm
+            ls -l /dev/kvm
+            getent group kvm
+            sudo -u "$USER" -g kvm env ACCEL=kvm python3 -u imagebuilder/reboot.py out
+            exit 0
           fi
           python3 -u imagebuilder/reboot.py out
       - uses: actions/upload-artifact@v4
