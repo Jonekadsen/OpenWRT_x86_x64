@@ -53,4 +53,6 @@ https://github.com/SuLingGG/OpenWrt-Rpi
 
 参阅 [中文迁移与回滚说明](imagebuilder/MIGRATION.md)。ImageBuilder 手动入口支持 build、plugins 和 release。独立检查工作流需在默认分支登记后才能定时运行。自动候选目前覆盖同版签名索引和 Mihomo 稳定版。其他插件和跨发行版变更需维护者审查配方与信任密钥。缓存按两个锁文件的内容分区，仅保存工具归档与官方 APK 镜像，受仓库缓存配额和闲置淘汰限制。固件产物保留 30 天。
 
-第三阶段的 Smart 和 Standard 镜像、校验值、升级及重启对照结果见[候选验收报告](imagebuilder/PHASE3.md)。
+当前新装默认使用 OpenClash Developer 的 linux-amd64-v3 Alpha 核心，要求虚拟机支持 x86-64-v3。已加入在线升级中文包，移除蜂窝网络、WireGuard 和 UNet。仅打包 Developer Alpha，升级前请替换所有 type: smart 策略组。
+
+第三阶段历史 Smart 和 Standard 镜像、校验值、升级及重启对照结果见[候选验收报告](imagebuilder/PHASE3.md)。

@@ -1,4 +1,0 @@
-#!/bin/sh
-[ -e /tmp/immortalwrt-fresh-network ] || exit 0
-[ -s /rom/etc/openclash/Model.bin ] || exit 0
-uci set openclash.config.smart_enable=1 && uci commit openclash

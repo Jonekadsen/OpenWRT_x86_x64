@@ -9,21 +9,6 @@
       "https://codeload.github.com/vernesong/OpenClash/tar.gz/c44feb081b9e260b52bb7f0d787e8fbe9b858307",
       "5734c8c9ed70a4c7e81a11511e6a1d19aa13884b13ea921b09baba47a41ec970"
     ],
-    "core": [
-      "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.35/mihomo-linux-amd64-compatible-v1.19.35.gz",
-      "798912cbd19709af3851cfa774870c60750f6475d78dbf3379b56c68cd81ed6f"
-    ],
-    "smart": {
-      "version": "alpha-smart-gfbac0b0",
-      "archive": [
-        "https://raw.githubusercontent.com/vernesong/OpenClash/b39bb7f427773b2058e2458b05d2903165150a09/dev/smart/clash-linux-amd64-compatible.tar.gz",
-        "e50060617bc045e585b68517cd6cfadf92bd52e5cbe5d425e3eb5775815a0fe0"
-      ],
-      "model": [
-        "https://github.com/vernesong/mihomo/releases/download/LightGBM-Model/Model.bin",
-        "23633022a815fb34e510befe1c176ba50af3ced48f08b172454f4cd6b8327788"
-      ]
-    },
     "developer": {
       "version": "alpha-gaf0c8cd",
       "archive": [

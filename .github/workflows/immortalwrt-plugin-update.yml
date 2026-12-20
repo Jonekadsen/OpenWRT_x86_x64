@@ -36,7 +36,6 @@ jobs:
     uses: ./.github/workflows/immortalwrt-imagebuilder.yml
     with:
       candidate: plugins
-      core_mode: Standard
       test_reference_upgrade: true
   propose:
     needs: validate

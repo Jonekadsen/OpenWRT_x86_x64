@@ -30,8 +30,15 @@ check IPv6前缀 sh -c 'ubus call network.interface dump | jsonfilter -e "@.inte
 check 防火墙 nft list table inet fw4
 check TUN test -c /dev/net/tun
 if command -v apk >/dev/null; then
-    for pkg in luci-app-openclash lucky openlist frps samba4-server netdata ddns-scripts dnsmasq-full qemu-ga; do
+    for pkg in luci-i18n-attendedsysupgrade-zh-cn luci-app-openclash lucky openlist frps samba4-server netdata ddns-scripts dnsmasq-full qemu-ga; do
         check "$pkg" apk info -e "$pkg"
+    done
+    for pkg in modemmanager luci-proto-modemmanager wireguard-tools kmod-wireguard luci-proto-wireguard unetd; do
+        if apk info -e "$pkg" >/dev/null 2>&1; then
+            echo "FAIL 仍安装 $pkg"
+        else
+            echo "PASS 未安装 $pkg"
+        fi
     done
 else
     echo 'SKIP 当前环境无 APK'
@@ -43,9 +50,9 @@ for service in dnsmasq dropbear uhttpd lucky openlist frps smbd netdata; do
         echo "SKIP $service 未启用或由其他服务管理"
     fi
 done
-echo 'MANUAL 核实 I210 直通、拨号重连、IPv6 下游委派、代理订阅与 Smart 模型、域名证书、存储读写、外部 FRPC、DDNS、共享权限和回滚盘启动'
+echo 'MANUAL 核实 I210 直通、拨号重连、IPv6 下游委派、代理订阅与 Alpha 核心、域名证书、存储读写、外部 FRPC、DDNS、共享权限和回滚盘启动'
 if [ "$(uci -q get openclash.config.smart_enable)" = 1 ] || [ "$(uci -q get openclash.config.core_type)" = Smart ]; then
-    echo 'MANUAL 检测到 Smart，核实实际核心和模型，验证策略组后才能切换'
+    echo 'FAIL 旧 Smart 开关仍启用，检查迁移状态'
 else
     echo 'MANUAL 检查订阅与覆写中是否另有 smart 策略组'
 fi

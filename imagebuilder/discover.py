@@ -112,10 +112,6 @@ print(body)
 fail_unless(not errors, '上游检查失败')
 
 if mode == 'plugins':
-    stable = report['MetaCubeX/mihomo']['stable']
-    tag = stable['tag']
-    core = PLUGINS['openclash']['core'][0]
-    old = core.split('/')[-2]
     def version(value):
         fail_unless(re.fullmatch(r'v\d+\.\d+\.\d+', value), 'Invalid release tag')
         return tuple(map(int, value[1:].split('.')))
@@ -128,13 +124,31 @@ if mode == 'plugins':
             archive = download(source,Path(tmp)/'source.tar.gz')
             candidate['openclash']['source'] = [source,checksum(archive)]
             minimum['luci-app-openclash'] = dev['version']
-    if version(tag) > version(old):
-        url = core.replace(old,tag)
-        digest = dict(stable['assets'])[url.split('/')[-1]]
-        fail_unless(digest and re.fullmatch('sha256:[a-f0-9]{64}',digest), 'Missing GitHub asset digest')
-        with tempfile.TemporaryDirectory() as tmp:
-            download(url,Path(tmp)/'core.gz',digest[7:])
-        candidate['openclash']['core'] = [url,digest[7:]]
+    # Developer in OpenClash follows core/dev/meta, independently of MetaCubeX stable.
+    api = 'https://api.github.com/repos/vernesong/OpenClash'
+    sha = json.loads(fetch(api+'/commits/core'))['sha']
+    fail_unless(re.fullmatch('[0-9a-f]{40}', sha), 'Invalid core commit')
+    root = 'https://raw.githubusercontent.com/vernesong/OpenClash/'
+    asset = 'dev/meta/clash-linux-amd64-v3.tar.gz'
+    current = candidate['openclash']['developer']
+    old = current['archive'][0].removeprefix(root).split('/')[0]
+    tag = fetch(root+sha+'/dev/core_version').splitlines()[0].strip()
+    fail_unless(re.fullmatch('alpha-g[0-9a-f]+',tag), 'Unexpected Developer version')
+    report['openclash-developer'] = {'version':tag, 'commit':sha}
+    if sha != old:
+        comparison = json.loads(fetch(f'{api}/compare/{old}...{sha}'))
+        fail_unless(comparison['status']=='ahead', 'Core history diverged, review required')
+    url = root+sha+'/'+asset
+    blob = json.loads(fetch(f'{api}/contents/{asset}?ref={sha}'))['sha']
+    with tempfile.TemporaryDirectory() as tmp:
+        archive = download(url,Path(tmp)/'developer.tar.gz')
+        fail_unless(run('git','hash-object',archive,capture=True).strip()==blob, 'Developer blob mismatch')
+        digest = checksum(archive)
+    if tag == current['version']:
+        fail_unless(digest == current['archive'][1], 'Same Developer version changed, review required')
+    else:
+        fail_unless(sha != old and digest != current['archive'][1], 'Inconsistent Developer update')
+        current.update(version=tag, archive=[url,digest])
     for name in ['openlist','lucky']:
         try:
             updated = copy.deepcopy(candidate[name])

@@ -92,27 +92,18 @@ def smoke(console, results):
           'meta l4proto tcp tproxy to :17890; }; }" | nft -c -f -')
     mihomo = '/etc/openclash/core/clash_meta'
     core_info = json.loads((Path(sys.argv[1])/'core.json').read_text())
-    smart = core_info['mode'] == 'Smart'
     check(console, results, 'Chinese attended upgrade and no cellular or WireGuard menus',
           'apk info -e luci-i18n-attendedsysupgrade-zh-cn && '
           'ls /usr/lib/lua/luci/i18n/attendedsysupgrade.zh*.lmo && '
           'for p in modemmanager wireguard; do test ! -e /usr/share/luci/menu.d/luci-proto-$p.json && '
           'test ! -e /www/luci-static/resources/view/$p/status.js || exit 1; done')
-    if core_info['mode'] == 'Developer':
-        check(console, results, 'OpenClash Developer amd64-v3 and alpha version',
+    fail_unless(core_info['mode'] == 'Developer', 'Expected Developer image')
+    check(console, results, 'OpenClash Developer amd64-v3 and alpha version',
               'test "$(uci get openclash.config.core_version)" = linux-amd64-v3 && '
               'test "$(uci get openclash.config.release_branch)" = dev && '
-              'test "$(uci get openclash.config.smart_enable)" = 0 && '
+              'test ! -e /etc/openclash/Model.bin && test "$(uci get openclash.config.smart_enable)" = 0 && '
               f'{mihomo} -v | grep -F {shlex.quote(core_info["version"])}')
     rules = ['rules: ["MATCH,DIRECT"]']
-    if smart:
-        check(console, results, 'Smart binary and model',
-              'mkdir -p /tmp/migration-clash && cp /etc/openclash/Model.bin /tmp/migration-clash/ && '
-              '/etc/openclash/core/clash_meta -v | grep smart')
-        check(console, results, 'Smart selected on fresh install',
-              'uci get openclash.config.smart_enable | grep -x 1')
-        rules = ['proxy-groups:', '  - {name: Probe, type: smart, proxies: [DIRECT], uselightgbm: true}',
-                 'rules: ["MATCH,Probe"]']
     config = file_command('/tmp/migration-clash.yaml', 'mixed-port: 17890', 'mode: rule',
                           *rules)
     check(console, results, 'OpenClash LuCI, init and Mihomo configuration',
@@ -123,8 +114,6 @@ def smoke(console, results):
           'core=$!; for n in $(seq 1 15); do '
           'curl --noproxy "" -fsS -m 2 -x http://127.0.0.1:17890 http://10.10.10.2/ -o /tmp/proxy.html && '
           'test -s /tmp/proxy.html && { kill "$core"; exit 0; }; sleep 1; done; kill "$core"; exit 1')
-    if smart:
-        check(console, results, 'Smart LightGBM model loaded', 'grep -F "Model file loaded successfully" /tmp/core.log')
     check(console, results, 'Lucky procd service',
           'uci set lucky.@lucky[0].enabled=1 && '
           'uci set lucky.@lucky[0].configdir=/tmp/migration-lucky && /etc/init.d/lucky start && '

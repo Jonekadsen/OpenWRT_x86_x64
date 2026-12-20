@@ -73,9 +73,13 @@ def check_upgraded_guest(console, results):
                'for d in /etc/config/lucky.daji /etc/openclash/custom /etc/openlist; do '
                'grep -qx migration-probe "$d/fixture.txt" || exit 1; done; '
                'frps verify -c /etc/config/frps-test.toml')
-    QEMU.check(console, results, 'Preserved Smart settings and files',
-               'test "$(uci get openclash.config.smart_enable)" = 1 && '
-               'grep -qx preserved-core /etc/openclash/core/clash_meta && grep -qx preserved-model /etc/openclash/Model.bin')
+    QEMU.check(console, results, 'Developer Alpha active and previous files backed up',
+               'test "$(uci get openclash.config.smart_enable)" = 0 && '
+               'test "$(uci get openclash.config.release_branch)" = dev && '
+               'test "$(uci get openclash.config.core_version)" = linux-amd64-v3 && '
+               'grep -qx preserved-core /etc/openclash/previous.*/clash_meta && '
+               'grep -qx preserved-model /etc/openclash/previous.*/Model.bin && '
+               '/etc/openclash/core/clash_meta -v | grep -F "Meta alpha-g"')
     for action in ['start', 'restart']:
         QEMU.check(console, results, 'OpenList TLS and HTTP ' + action,
                    'uci set openlist.@openlist[0].enabled=1 && '

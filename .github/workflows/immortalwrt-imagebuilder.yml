@@ -3,9 +3,6 @@ name: ImmortalWrt Official ImageBuilder
 on:
   workflow_call:
     inputs:
-      core_mode:
-        type: string
-        default: Developer
       candidate:
         type: string
         required: true
@@ -18,11 +15,6 @@ on:
         type: choice
         options: [build, plugins, release]
         default: build
-      core_mode:
-        description: OpenClash 核心
-        type: choice
-        options: [Developer, Smart, Standard]
-        default: Developer
       reboot_matrix:
         description: 两种加速参数各三次冷启动和三次连续热重启
         type: boolean
@@ -141,7 +133,6 @@ jobs:
         if: inputs.retest_run_id == ''
         id: firmware
         env:
-          CORE_MODE: ${{ inputs.core_mode || 'Developer' }}
           TEST_LUCKY_SDK: ${{ inputs.test_lucky_sdk }}
         run: |
           set -o pipefail
