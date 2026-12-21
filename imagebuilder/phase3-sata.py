@@ -22,9 +22,9 @@ report = dict(source=source_sha, target=digest, accelerator='kvm', controller='s
 fail_unless(os.access('/dev/kvm', os.W_OK | os.R_OK), 'KVM required')
 
 
-def inspect(raw, old, factory=False):
+def inspect(raw, peer, factory=False):
     last = 4194303
-    peer = 2163232 if old else last
+    # Whole-disk rewrite restores the base GPT until the next preinit.
     with raw.open('rb') as f:
         assert_size = raw.stat().st_size == (last+1)*512
         fail_unless(assert_size and struct.unpack_from('<II', f.read(512),454)==(1,peer), 'PMBR')
@@ -44,7 +44,7 @@ def inspect(raw, old, factory=False):
                         struct.unpack_from('<4Q',h,24)==(a,b,34,peer-33) and
                         struct.unpack_from('<QIII',h,72)==(t,128,128,zlib.crc32(e)) and
                         e==entries and h[56:72]==primary[56:72], 'GPT header or array')
-        fail_unless(struct.unpack_from('<QQ',entries,160)==(66048,2163199 if old else 4192255),'root')
+        fail_unless(struct.unpack_from('<QQ',entries,160)==(66048,4192255 if peer==last else 2163199),'root')
         print('SATA verified peer',peer,'last',last,'CRC',primary[16:20].hex(),flush=True)
         return primary[56:72]+entries[:168]+entries[176:]
 
@@ -73,15 +73,15 @@ def exercise(c,r):
             check(c,r,f'database {i}',f'echo {data[i:i+320]} >> /tmp/db64')
         check(c,r,'backup','base64 -d /tmp/db64 | gzip -dc >/etc/openlist/data.db && sha256sum /etc/config/lucky.daji/pve-* /etc/openclash/pve-test >/etc/pve-sums && printf "/etc/pve-sums\\n/etc/openclash/pve-test\\n/etc/config/lucky.daji/\\n/etc/openlist/\\n" >>/etc/sysupgrade.conf && sysupgrade -b /tmp/save.tgz && gzip -t /tmp/save.tgz')
         backup='/tmp/save.tgz'
+    elif stage=='repeat':
+        check(c,r,'backup','pve-backup --stop-services')
+        backup='/tmp/pve-upgrade/config.tgz'
     else:
         c.sendline('reboot')
         start(c,r,'warm ')
-        if stage=='final':
-            c.sendline('poweroff')
-            c.expect(q.pexpect.EOF, timeout=120)
-            return
-        check(c,r,'backup','pve-backup --stop-services')
-        backup='/tmp/pve-upgrade/config.tgz'
+        c.sendline('poweroff')
+        c.expect(q.pexpect.EOF,timeout=120)
+        return
     check(c,r,'image',f'head -c {target.stat().st_size} /dev/vda >/tmp/fw.img.gz && echo "{digest}  /tmp/fw.img.gz" | sha256sum -c && sysupgrade -T /tmp/fw.img.gz')
     c.sendline(f'sysupgrade -f {backup} /tmp/fw.img.gz')
     c.expect('Upgrade completed',timeout=240)
@@ -101,18 +101,19 @@ with tempfile.TemporaryDirectory() as folder:
     with gzip.open(source) as src, raw.open('wb') as dst:
         shutil.copyfileobj(src,dst)
         dst.truncate(2<<30)
-    identity=inspect(raw,True,factory=True)
+    identity=inspect(raw,2163232,factory=True)
     run('qemu-img','convert','-f','raw','-O','qcow2',raw,disk)
-    for stage in ['phase3','repeat','final']:
-        upgrade=stage!='final'
+    for stage in ['phase3','migrated','repeat','final']:
+        upgrade=stage in ('phase3','repeat')
         result=q.run_guest(disk,out/f'sata-{stage}.log',Path('/usr/share/OVMF'),exercise,
                            disk=disk,accelerator='kvm',controller='sata',no_reboot=upgrade,
                            payload=target if upgrade else None)
         report['cases'][stage]=result
         fail_unless(result and set(result.values())=={'pass'} and ('upgrade' if upgrade else 'warm modules') in result,stage)
         run('qemu-img','convert','-O','raw',disk,raw)
-        fail_unless(inspect(raw,stage=='phase3')==identity,'Partition identity changed')
-        result['offline GPT']='pass'
+        peer={'phase3':2163232,'migrated':4194303,'repeat':2163262,'final':4194303}[stage]
+        fail_unless(inspect(raw,peer)==identity,'Partition identity changed')
+        result[f'offline GPT peer {peer}']='pass'
         if stage=='phase3':
             # Before first boot of the candidate the old peer MUST still be
             # present with a valid, matching secondary. Exercise the inverse
