@@ -1,0 +1,28 @@
+{
+  "parent_qcow2": "dc65a31bf4273fa53f52b5c3c1f1f05c738f3a1169c7c37e95f6a3b587701c10",
+  "accelerator": "tcg",
+  "cases": {
+    "divergent": {
+      "fixture_sha256": "a94eb2b0e0f763c189e121b2bc3d494b7df563f66dd846fba89a41507a2ae4a7",
+      "unchanged": true,
+      "checks": {
+        "guard": "pass"
+      }
+    },
+    "extra": {
+      "fixture_sha256": "0a8a91092c0a8e830d4622870fd0ea39e8d47f8781afd80bb03025b8f3121b36",
+      "unchanged": true,
+      "checks": {
+        "guard": "pass"
+      }
+    },
+    "unknown": {
+      "fixture_sha256": "f0926f0ab87ecacb8a4854d2a582faaa7686270df2dadb8f267c0a047ce4c000",
+      "unchanged": true,
+      "checks": {
+        "guard": "pass"
+      }
+    }
+  },
+  "external_ovmf_repair_before_kernel": true
+}

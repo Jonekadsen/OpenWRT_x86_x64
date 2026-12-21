@@ -1,5 +1,7 @@
 # PVE 原生精简固件
 
+> Phase 4.1 的磁盘扩容、两项新增依赖和升级边界见 [磁盘管理](DISK.md) 与 [最新验收](BUILD-REPORT.md)。下文保留 Phase 4 的历史基准。
+
 [镜像验收记录](BUILD-REPORT.md) · [172 项移除审计](PACKAGE-DIFF.md) · [克隆与回滚](MIGRATION.md) · [本地只读检查](accept.sh)
 
 ## 取舍与输入

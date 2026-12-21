@@ -63,6 +63,8 @@ OpenClash 0.48.024 使用 [Developer 分支 Meta 核心](https://github.com/vern
 
 ## Phase 4.1 磁盘验收与回滚
 
+首次进入控制台后先等 `readlink /overlay/.fs_state` 返回 `2`。若长时间未就绪、出现 STOP 或没有真实 F2FS 挂载，请停止操作并保留故障副本。具体判据见 [磁盘管理说明](DISK.md)。
+
 仅在断网的 PVE 克隆上使用。关机后备份整个虚拟机、EFI 变量盘、系统盘及独立数据盘，实际恢复到另一台离线虚拟机试启动。快照需要足够的存储余量。原盘与副本不能同时挂到一台虚拟机，复制的 PARTUUID 会产生歧义。
 
 1. 选择同一个 combined EFI 镜像，导入空白虚拟盘，确认启动顺序。仅支持 512 字节逻辑扇区、标准三分区、未启用 extroot 的布局。先按 2 GiB 验证。保留串口与 PVE 控制台。
@@ -71,3 +73,6 @@ OpenClash 0.48.024 使用 [Developer 分支 Meta 核心](https://github.com/vern
 4. 升级前另做停机全盘备份。核对下载 SHA256、`sysupgrade -T /tmp/fw.img.gz`、实际分区结构及 `sysupgrade -l`。预期仅第二分区长度变化。若有其他差异或额外分区，禁止整盘写入。停掉所有自定义写入端及监控拉起任务。维护窗口运行 `pve-backup --stop-services`，会停止 Cron、OpenClash、Lucky、OpenList，失败也不会自动恢复服务。检查备份内容及回读结果，另存到离线加密介质。检查实际 Lucky 数据目录、Samba 权限、独立存储、FRP 和自定义规则，不能只凭命令退出码判断备份完整。超过容量限制要另行迁移，不能删库凑空间。
 5. 仅在已验证的同版克隆上用 `sysupgrade -f /tmp/pve-upgrade/config.tgz /tmp/fw.img.gz`。小写 f 复用验过的配置归档，不跳过镜像检查。整盘覆盖会清空旧 Overlay，归档之外的文件需要从独立备份恢复。绝不在主路由上试验。核对 EFI 启动、容量、数据库完整性、网盘记录和 Lucky 实际服务，再做关机、热重启和配置回读。
 6. 出现 STOP、pve.busy、CRC 异常或容量不符，立即保留串口输出，关闭虚拟机，复制故障盘留证。离线只读挂载 EFI 查看 boot/pve.busy 与 boot/gpt.before。后者仅含扩容前前 34 个扇区和原备用表的 33 个扇区，不含用户数据。不要清除状态标记、格式化、恢复旧分区边界或对挂载卷运行 resize.f2fs。优先恢复扩盘前完整备份和匹配 EFI 变量盘，隔离确认应用数据后再切回。单独刷旧镜像不能恢复 Overlay。
+
+> [!CAUTION]
+> 若怀疑 GPT 原先损坏，不要先开机检查。在本次隔离实验中，OVMF 在进入 GRUB 时已经改写了错误的备用 GPT 头。disabled 无法限制 Linux 启动前的写入。请在宿主离线只读检查副本，见 [实测边界](DISK.md#ovmf-在-linux-启动前的写入边界)。

@@ -29,3 +29,19 @@
 [官方 platform.sh](https://github.com/immortalwrt/immortalwrt/blob/0c4cd0f9920a/target/linux/x86/base-files/lib/upgrade/platform.sh) 比较镜像分区和目标分区的编号、起始与长度，长度变化时整盘写入。未修改升级脚本。正常 auto 路径是在首次启动重建 GPT、扩展根分区、初始化新 Overlay 并由官方逻辑恢复已核验的归档。它不保留任意 Overlay 文件。改写整盘之前必须在外部做完整备份，特别是原 GPT 和 EFI。应用保护和失败回滚详见 [迁移指南](MIGRATION.md#phase-41-磁盘验收与回滚)。
 
 SQLite 停服、截断 WAL 并检查完整性，归档解包后再次检查。Lucky 先停止守护与服务，核对进程退出及文件内容，未实现 LevelDB 业务语义验证。自定义 Lucky 路径、外置共享、其他目录和运行中的写入任务需要离线单独处理。归档使用 sysupgrade -u 跳过与 ROM 一致的文件，限制为 8 MiB，超限阻止推荐升级路径。外部全盘副本不能省略。
+
+## 首次初始化和检查点日志
+
+新装或升级后，等到 `readlink /overlay/.fs_state` 输出 `2` 再写入测试数据和关机。首次启动仅出现控制台不代表就绪。[fstools overlay.c](https://github.com/openwrt/fstools/blob/16718b6e/libfstools/overlay.c#L468-L480) 在 UNKNOWN 或 PENDING 时会清理未完成初始化的上层目录。开发测试中曾在此阶段提前关机，标记文件消失。当前脚本对已有 F2FS 使用只读、禁止日志回放的临时挂载检查该链接，在扩容完成后再次检查。若状态缺失或不是 READY，停止进入 mount_root。此时须从离线副本提取数据，不要手动将状态改成 2。
+
+OpenWrt 正常关机后，旧检查点仍可能带有 sudden-power-off。扩盘时的旧卷检查可能显示 nat_bits 告警。仅当内核按原容量回放、正常卸载、复检为 unmount 且未再报告该损坏时才继续。f2fs-tools 1.16.0 的 fsck/resize.c 在 rebuild_checkpoint() 末尾将旧检查点首块清零。首次检查新卷可能出现 `invalid crc_offset: 0`。必须结合有效检查点版本、后续挂载和文件校验判读。反复出现、无有效检查点、文件读回不符或挂载降级为只读时，停止使用并恢复完整副本。禁止强制修复来消除日志。
+
+## 复核构建产物
+
+从对应 Actions 运行下载 ZIP，先核对 GitHub 返回的归档摘要，再在单独目录解压，进入该目录执行 `sha256sum -c SHA256SUMS`。在仓库根目录执行 `python3 -B imagebuilder/disk-report.py /解压目录`。工具独立核对两种镜像的摘要、测试覆盖、实际容量、升级记录与新增包体积。使用与本次固件匹配的报告，不能混用历史运行。
+
+## OVMF 在 Linux 启动前的写入边界
+
+本地 QEMU 对最终 QCOW2 派生的临时盘做了独立实验。仅将备用 GPT 头的 CRC 四字节从 e5 49 33 49 改为 42 41 44 21，第一次启动未得到预期 STOP。复测在 GRUB 输出 Booting ImmortalWrt 时截停，尚未加载 Linux，四字节已恢复原值。因此 disabled 约束本项目脚本，无法约束 UEFI、引导器或宿主。怀疑 GPT 损坏时，先关机，通过宿主只读检查并备份原始镜像，不能直接将故障原盘接入 OVMF 尝试启动。即使只有一份表被改动，也不保证来宾有机会拒绝修改。
+
+独立复核命令为 `python3 -B imagebuilder/disk-negative.py 候选.qcow2 已有输出目录 /usr/share/OVMF`。使用临时目录存放派生的 2 GiB 磁盘。前三组核对 STOP 及 qemu-img compare，另在 GRUB 阶段单独观察本次 OVMF 版本的行为。不同实现可能拒绝引导或保留坏 CRC，须按实测判断，不能据此假定自动修复可靠。

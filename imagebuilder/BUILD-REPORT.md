@@ -1,3 +1,52 @@
+# Phase 4.1 · PVE 通用磁盘候选
+
+[PR #7](https://github.com/Jonekadsen/OpenWRT_x86_x64/pull/7) · [运行 50734626119](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/50734626119) · [镜像及原始报告](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/50734626119/artifacts/17412111033) · [磁盘机制](DISK.md) · [克隆与回滚](MIGRATION.md#phase-41-磁盘验收与回滚)
+
+建议在克隆机测试。原生产盘不要写入。只验证了标准布局及同一固件回刷，未承诺任意新布局、跨 GUID 或完整 Overlay 原样迁移。
+
+## 镜像与来源
+
+固件提交 `6a0d7263761bfcfb1e39db5b676c0f5c8aeae446`。后续文档和独立复核脚本不参与该镜像构建。官方 ImmortalWrt 25.12.2 r38135-0c4cd0f9920a，Linux 6.12.103，ABI `0413601b1c3f0490e17f340fe09229ea`。1024 MiB 基础根分区，SquashFS 内容不随扩盘重写。独立下载 Actions ZIP 核对 GitHub 摘要和 75 项文件校验，再用 disk-report.py 核对测试报告与镜像。
+
+| 文件 | SHA256 |
+|---|---|
+| IMG.GZ | `74336e292f390e2c4fbff1001bd7829d4adc4023987aad80f2e89646a3670ea0` |
+| QCOW2 | `dc65a31bf4273fa53f52b5c3c1f1f05c738f3a1169c7c37e95f6a3b587701c10` |
+| Actions ZIP | `63ef141a20bbeb092d60700d55019b92662291596a25575aae13824947063655` |
+
+保留 569 个基准包名和 249 个 kmod，最终 571 包。新增 f2fsck 1.16.0-r4，提供 fsck.f2fs 和 resize.f2fs，依赖已有 libf2fs6，登记 185024 字节。losetup 2.41.5-r1 提供只读与可写 loop 映射，复用 libsmartcols1，登记 106690 字节。共增加 291714 字节。相对下方 Phase 4 候选，IMG.GZ 从 168732077 增至 168856194 字节，增加 124117 字节。SDK 编译的 pve-gpt 和 shell 脚本通过 FILES 安装，不计入 APK 登记量。旧基准 Lucky 的登记变化在 Phase 4 已完成，仍是签名 3.10.0-r1 Beta。无旧驱动回流，404 个模块文件、26 个 LuCI 应用。
+
+## KVM 容量验收
+
+以下均为实际串口输出。RootFS 和 GPT 以 512 字节扇区为单位。容量取各日志首次 df 的 1 KiB 块数，动态扩容时保留了 1050 MiB 测试文件。每行复核主备 GPT、PMBR、根分区终点和实际 loop 映射。
+
+| 虚拟盘 GiB | 根分区扇区数 | GPT 备用头 LBA | 新装 Overlay 总量 | 新装可用 | 动态扩容后可用 | 回刷后总量 | 回刷后可用 |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2 | 4126208 | 4194303 | 1905152 | 1806644 | — | 1905152 | 1806104 |
+| 4 | 8320512 | 8388607 | 4002304 | 3862836 | 2786044 | 4002304 | 3862296 |
+| 8 | 16709120 | 16777215 | 8196608 | 7994080 | 6916844 | 8196608 | 7993112 |
+| 16 | 33486336 | 33554431 | 16585216 | 16273716 | — | 未测 | 未测 |
+
+- PASS · disk-matrix.json 共 16 组。新装 2、4、8、16 GiB 均写入并回读 1050 MiB，2 → 4 → 8 GiB 保留 SHA256 和合成记录。重启复测、三种模式切换和无写入预演通过。
+- PASS · 2、4、8 GiB 分别在扩容后使用同一 1024 MiB 基础 IMG.GZ，执行 sysupgrade -T、停服备份、归档核对、小写 -f 回刷、冷启动及热重启。合成 SQLite 完整性和两条存储记录、56 个 Lucky 测试文件、OpenClash 标记及 Cron 回读通过。配置归档之外的 1050 MiB 探针不属于升级保留范围。
+- PASS · disk-safety.json 共 9 组。真实启动 VirtIO、SATA、NVMe，额外升级介质与启动盘区分，重复 PARTUUID、未完成事务标记及 PENDING Overlay 均在 mount_root 前停止。丢弃故障副本后再次从原快照启动通过。
+- PASS · 原 TCG 启动/服务测试 41 项，原作者公开镜像至本候选的 KVM 升级 28 项。15 个仓库单元测试通过，含空间不足及非法分区边界的稀疏文件测试。
+- PARTIAL · 动态扩容每次均记录两条 invalid crc_offset: 0，详见 DISK.md。4 GiB 检查点从 2a5a4c1e 回放后重建至 2a5a4c21，后续挂载为 2a5a4c22。两次扩容复检和数据回读通过。中断测试采用事务标记注入，未验证每次底层写入时断电。回滚依赖外部快照。
+- MANUAL · 真实 PVE 存储、I210 直通、ISP、网盘授权、Lucky 实际 LevelDB 事务和外置 Samba 数据必须在离线克隆上另验。未复测历史 TCG 多次热重启问题。
+
+## 独立负向测试和 UEFI 边界
+
+[容量与摘要复核](pve/phase41-verified.json) · [派生盘负向测试](pve/phase41-negative.json)
+
+- PASS · 本地 TCG 逐项注入主备表各自 CRC 有效但内容不一致、根分区后附加分区及未知 Overlay 格式。三组均在 mount_root 前 STOP。qemu-img compare 逐一确认来宾可见扇区与注入后的原始测试盘一致。
+- FAIL · 单独破坏备用表 CRC 时预期不写盘，实际启动未拒绝，磁盘发生变化。复测截停于 GRUB，比较结果与完好基础镜像扩大至同尺寸的内容一致。OVMF 早于 Linux 恢复表头。故障盘只能在宿主离线验收，disabled 不提供固件层写保护。该边界不能靠 preinit 消除。
+
+## 失败与修正
+
+[第一轮](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/50723338295) 因容量下限错误取消。[第二轮](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/50724021142) 的 KVM 容量断言失败，已修正 devtmpfs 路径判断。[第三轮](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/50725227341) 通过常规矩阵，但本地另测发现首次启动未就绪即关机可能触发 fstools 清理。最终候选增加只读状态检查和拒绝测试。以下旧版记录仅用于回滚与历史对照。
+
+---
+
 # Phase 4 · PVE 候选验收
 
 [最终复测通过](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/50642978782) · [下载同一镜像和更新后的报告](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/50642978782/artifacts/17373266613)

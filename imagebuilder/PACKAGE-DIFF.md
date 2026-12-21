@@ -191,3 +191,7 @@
 | `wwan` | 2019.04.29-r6 | 依赖 | umbim, uqmi |
 | `xfrm` | 5 | 显式 | luci-proto-xfrm |
 | `xray-core` | 26.11.9-r1 | 依赖 | luci-app-passwall |
+
+## Phase 4.1 与 Phase 4 候选的实际差异
+
+运行 [50734626119](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/50734626119) 的 manifest 保留了 Phase 4 全部 569 项及版本，另增加 f2fsck 1.16.0-r4 和 losetup 2.41.5-r1。前者含离线 resize.f2fs，后者用于重建与核验映射。两者合计增加 APK 登记量 291714 字节，未增加 kmod。具体体积与摘要见 [构建报告](BUILD-REPORT.md)。生产清单中 Lucky 3.8.1-r1 和 Phase 4 中登记的 3.10.0-r1 差异仍须区分。
