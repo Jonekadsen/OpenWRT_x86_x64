@@ -93,7 +93,7 @@ def audit(output, current, baseline):
                  changed=changes, count=len(current))
     (output/'pve-diff.json').write_text(json.dumps(delta, indent=2))
     print('PVE diff', delta)
-    fail_unless(not extra and not missing, 'Package set changed, review pve-diff.json before accepting')
+    fail_unless(set(extra) <= {'f2fsck','losetup'} and not missing, 'Package set changed, review pve-diff.json before accepting')
     (output/'luci-apps.txt').write_text(''.join(k+' - '+v+'\n' for k,v in sorted(current.items()) if k.startswith('luci-app-')))
 
 

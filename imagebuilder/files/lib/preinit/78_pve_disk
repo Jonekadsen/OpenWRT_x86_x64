@@ -1,0 +1,10 @@
+pve_disk_start() {
+    if /usr/sbin/pve-disk preinit >/tmp/pve-disk.log 2>&1; then
+        cat /tmp/pve-disk.log >/dev/console
+    else
+        cat /tmp/pve-disk.log >/dev/console
+        echo 'pve-disk STOP: mount_root blocked. Restore offline snapshot.' >/dev/console
+        while :; do sleep 3600; done
+    fi
+}
+[ "$INITRAMFS" = 1 ] || boot_hook_add preinit_main pve_disk_start

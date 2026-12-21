@@ -198,7 +198,7 @@ def resolve_packages(ib, output, profile, installed):
     defaults.update(profile['device_packages'])
     defaults -= {name[1:] for name in defaults if name.startswith('-')}
     defaults = {name for name in defaults if not name.startswith('-')}
-    additions = world
+    additions = world | {'f2fsck', 'losetup'}
     explicit = defaults & removed
     required = set(POLICY['required']) | installed.keys()
     selected = additions | defaults | required | {'kernel'}
@@ -326,6 +326,8 @@ def main():
     pin_repositories(work, ib, apk, selected, output)
     run('python3', HERE / 'gates.py', ib, output)
     overlay = configure_image(work, ib)
+    cc, = work.glob('sdk/staging_dir/toolchain-*/bin/*-linux-musl-gcc')
+    run(cc, '-Os', '-Wall', '-Werror', '-s', HERE / 'pve-gpt.c', '-o', overlay / 'usr/sbin/pve-gpt')
     run('make', 'image', f'PROFILE={RELEASE["profile"]}', f'FILES={overlay}',
         f'PACKAGES={(output / "packages.txt").read_text().strip()}',
         f'ROOTFS_PARTSIZE={RELEASE["rootfs_mib"]}', cwd=ib)

@@ -107,6 +107,7 @@ def main():
     shutil.copyfile(manifest_path, output / manifest_path.name)
     apk = ib / 'staging_dir/host/bin/apk'
     current = manifest(manifest_path)
+    fail_unless({"losetup", "f2fsck"} <= current.keys(), "Missing disk tools")
     delta = report(apk, output, current)
     from pve_metrics import audit, metrics
     audit(output, current, manifest(HERE / "pve/runtime.manifest"))

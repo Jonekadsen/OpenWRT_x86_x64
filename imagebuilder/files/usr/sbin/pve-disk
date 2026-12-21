@@ -1,0 +1,89 @@
+#!/bin/sh
+set -eu
+fail() { echo "pve-disk: STOP $*" >&2; exit 1; }
+action=${1:-plan}
+case "$action" in
+    plan|--dry-run|preinit) ;;
+    auto|gpt-only|disabled)
+        test -d /rom/etc && test -f /boot/grub/grub.cfg || fail EFI
+        grep -q ' /boot vfat ' /proc/mounts || fail FAT
+        echo "$action" >/boot/pve-mode.new
+        mv /boot/pve-mode.new /boot/pve-mode
+        sync
+        echo "Next boot: $action"
+        exit ;;
+    *) fail "usage: pve-disk [plan|--dry-run|auto|gpt-only|disabled]" ;;
+esac
+mountpoint=/rom
+if [ "$action" = preinit ]; then
+    test ! -e /rom/etc/preinit || fail online
+    mountpoint=/
+fi
+dev=$(awk -v mp="$mountpoint" '$5==mp && / - squashfs / {print $3}' /proc/self/mountinfo)
+test -n "$dev" || fail SquashFS
+path=$(readlink -f "/sys/dev/block/$dev")
+parent=${path%/*}
+disk=/dev/${parent##*/}
+root=/dev/${path##*/}
+case "$parent" in */usb*|*/virtual/*) fail bus ;; esac
+case "${parent##*/}" in sd[a-z]*|vd[a-z]*|nvme[0-9]*n[0-9]*) ;; *) fail disk ;; esac
+test "$(cat "$path/partition")" = 2 && test "$(cat "$path/start")" = 66048 &&
+    test "$(cat "$parent/removable")" = 0 && test -b "$root" && test -b "$disk" || fail geometry
+arg=$(tr ' ' '\n' </proc/cmdline | sed -n 's/^root=//p')
+case "$arg" in
+    UUID=*|PARTUUID=*) test "$(blkid -c /dev/null -t "$arg" -o device)" = "$root" || fail "ambiguous root $root" ;;
+    /dev/*) test "$(readlink -f "$arg")" = "$root" || fail root ;;
+    *) fail cmdline ;;
+esac
+dir=/boot
+if [ "$action" = preinit ]; then
+    for p in "$parent"/*/partition; do
+        if [ "$(cat "$p")" = 1 ]; then efi=${p%/*}; fi
+    done
+    test "$(cat "$efi/start")" = 512 && test "$(cat "$efi/size")" = 65536 || fail EFI
+    mkdir -p /tmp/pve-efi
+    mount -t vfat -o ro /dev/"${efi##*/}" /tmp/pve-efi
+    trap 'umount /tmp/pve-efi' EXIT
+    dir=/tmp/pve-efi/boot
+fi
+test -f "$dir/grub/grub.cfg" || fail GRUB
+mode=auto
+if [ -f "$dir/pve-mode" ]; then mode=$(cat "$dir/pve-mode"); fi
+test ! -e "$dir/pve.busy" || fail "unfinished transaction, restore snapshot"
+plan=$(pve-gpt plan "$disk" "$root" "$mode")
+set -- $plan
+test "$#" = 7 || fail plan
+echo "disk=$disk sectors=$1 GPT_backup=$2 PMBR=CRC-checked root=$root sectors=$3 free=$(($1-34-66048-$3)) target=$4 offset=$5 F2FS_blocks=$6 mode=$mode write=$7"
+if [ "$action" != preinit ]; then
+    loop=$(awk '$2=="/overlay" && $3=="f2fs"{print $1}' /proc/mounts)
+    sys=/sys/class/block/${loop##*/}
+    test "$(cat "$sys/loop/backing_file")" = "$root" &&
+        test "$(cat "$sys/loop/offset")" = "$5" &&
+        test "$(cat "$sys/size")" = "$(($3-$5/512))" || fail loop
+    df -k /overlay
+    exit 0
+fi
+test "$mode" != disabled || exit 0
+test "$7" = 1 || exit 0
+test -z "$(losetup -j "$root")" || fail "existing loop"
+mount -o remount,rw /tmp/pve-efi
+stage() { echo "$1" >"$dir/pve.busy"; sync; }
+stage GPT
+pve-gpt apply "$disk" "$root" "$mode"
+test "$(cat "$path/size")" = "$4" || fail BLKPG
+if [ "$6" != 0 ] && [ "$3" != "$4" ]; then
+    stage F2FS
+    loop=$(losetup -f --show -o "$5" "$root")
+    test "$(cat "/sys/class/block/${loop##*/}/size")" = "$(($4-$5/512))" || fail capacity
+    fsck.f2fs --dry-run -f "$loop" </dev/null
+    resize.f2fs "$loop" </dev/null
+    fsck.f2fs --dry-run -f "$loop" </dev/null
+    losetup -d "$loop"
+    expected=$((($4*512-$5)/4096))
+    result=$(pve-gpt plan "$disk" "$root" "$mode")
+    set -- $result
+    test "$6" = "$expected" || fail resize
+fi
+stage verified
+mv "$dir/pve.busy" "$dir/pve.last"
+sync
