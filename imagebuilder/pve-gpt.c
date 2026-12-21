@@ -60,19 +60,49 @@ static void validate(struct primary *p,struct secondary *s,int fd,u64 last) {
     require(!memcmp(p->mbr+510,"\x55\xaa",2) && p->mbr[450]==238 &&
             !memcmp(p->mbr+454,"\1\0\0\0",4) && zero(p->mbr+462,48) && size==h.peer);
     seal(&h);
-    require(!memcmp(h.sig,"EFI PART",8) && h.version==65536 && h.length==92 &&
-            h.crc==p->h.crc && h.self==1 && h.table==2 && h.first==34 &&
-            h.peer>=2163262 && h.peer<=last && h.last==h.peer-33 &&
-            h.stride==128 && h.count==128 && h.sum==crc(p->e,sizeof p->e));
+    require(!memcmp(h.sig,"EFI PART",8) && h.version==65536 && h.length==92);
+    require(h.crc==p->h.crc);
+    require(h.self==1 && h.table==2 && h.first==34);
+    require(h.stride==128 && h.count==128);
+    require(h.sum==crc(p->e,sizeof p->e));
+    // Phase 3 ptgen reserved 32 sectors of entries + one header directly
+    // after root. Phase 4 complete_gpt moved both to the padded image EOF.
+    const u64 base_end=66048ULL+1024*2048-1;
+    int legacy=h.peer==base_end+33;
+    require((legacy || h.peer>=2163262) && h.peer<=last);
+    require(h.last==h.peer-33);
     const byte linux_type[]={0xaf,0x3d,0xc6,0x0f,0x83,0x84,0x72,0x47,0x8e,0x79,0x3d,0x69,0xd8,0x47,0x7d,0xe4};
     const byte bios[]={0x48,0x61,0x68,0x21,0x49,0x64,0x6f,0x6e,0x74,0x4e,0x65,0x65,0x64,0x45,0x46,0x49};
     struct entry *e=p->e;
     require(!memcmp(e[0].type,linux_type,16) && !memcmp(e[1].type,linux_type,16) &&
             !memcmp(e[127].type,bios,16) && zero(e+2,125*128) &&
             e[127].start==34 && e[127].end==511 && e[0].start==512 && e[0].end==66047 &&
-            e[1].start==66048 && e[1].end>=2163199 && e[1].end<=h.last &&
+            e[1].start==66048 && e[1].end>=base_end && e[1].end<=h.last &&
             !zero(e[1].id,16) && memcmp(e[0].id,e[1].id,16));
     read_at(fd,s,sizeof *s,(h.peer-32)*512);
+    if(legacy && zero(s,sizeof *s)) {
+        // Only the shipped ptgen primary, not general single-copy recovery.
+        // Both CRCs were independently recomputed above. Pin the exact
+        // partition IDs, attributes and header of the historical build.
+        require(h.crc==0x22c95e23 && h.sum==0x28ea21ea);
+        require(zero(h.pad,sizeof h.pad) && e[1].end==base_end);
+        require(last>=2163262);
+        // Reject foreign data anywhere in the proposed extension, including
+        // the padded tail and destination GPT. No synthesized backup on disk
+        // until the remaining device and filesystem checks have passed.
+        static u64 gap[131072];
+        for(u64 pos=(h.peer+1)*512;pos<(last+1)*512;pos+=sizeof gap) {
+            u64 left=(last+1)*512-pos;
+            size_t n=left<sizeof gap?left:sizeof gap;
+            read_at(fd,gap,n,pos);
+            u64 used=0;
+            for(size_t i=0;i<n/8;i++) used|=gap[i];
+            require(!used);
+        }
+        fprintf(stderr,"pve-gpt: verified Phase3 primary and blank secondary, peer=%llu last=%llu\n",
+                (unsigned long long)h.peer,(unsigned long long)last);
+        return;
+    }
     h=mirror(h);
     require(!memcmp(&s->h,&h,512) && !memcmp(s->e,e,sizeof s->e));
 }
@@ -149,7 +179,7 @@ int main(int argc,char **argv) {
     if(!automatic || target<end) target=end;
     int change=!disabled && (p.h.peer!=last || target!=end);
     if(change && p.h.peer!=last) {
-        require(last-p.h.peer>=33);
+        require(last-p.h.peer>=33 || (p.h.peer==2163232 && last==2163262 && zero(&s,sizeof s)));
         read_at(fd,&tail,sizeof tail,(last-32)*512);
         // A whole-disk sysupgrade can leave our previous valid secondary at EOF.
         if(!zero(&tail,sizeof tail)) {

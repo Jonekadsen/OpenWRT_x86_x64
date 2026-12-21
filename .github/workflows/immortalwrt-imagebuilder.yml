@@ -154,8 +154,23 @@ jobs:
       - name: 对比 PVE 体积基线与软件包增量
         run: python3 imagebuilder/volume.py "$OUTPUT"
 
+      - name: Phase3 历史镜像校验
+        if: inputs.test_reference_upgrade
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17349065752/zip" > "$RUNNER_TEMP/phase3.zip"
+          echo "f6af8e0ebe5957457bbdc9b76a1c0ad70a76a8dba1ec2477f2f9226772c33363  $RUNNER_TEMP/phase3.zip" | sha256sum -c
+
+      - name: KVM Phase3 SATA 保留配置及重复升级
+        if: inputs.test_reference_upgrade
+        run: |
+          sudo usermod -aG kvm "$USER"
+          sg kvm -c 'python3 -u imagebuilder/phase3-sata.py "$OUTPUT" "$RUNNER_TEMP/phase3.zip"'
+
       - name: KVM GPT、F2FS、扩盘与升级容量矩阵
         id: disks
+        if: "!cancelled() && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success')"
         run: |
           sudo usermod -aG kvm "$USER"
           sg kvm -c 'python3 -u imagebuilder/disk-matrix.py "$OUTPUT"'
