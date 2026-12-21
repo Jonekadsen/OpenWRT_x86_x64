@@ -148,3 +148,14 @@ if [ -f /etc/openlist/data.db ] && command -v sqlite3 >/dev/null; then
 else
     echo 'SKIP 未找到默认 OpenList 数据库或 SQLite'
 fi
+
+if command -v pve-disk >/dev/null; then
+    check 'GPT 双表、根分区归属及 F2FS loop 映射' pve-disk --dry-run
+    check '无中断事务' test ! -e /boot/pve.busy
+    check '磁盘工具齐备' sh -c 'command -v fsck.f2fs && command -v resize.f2fs && command -v losetup'
+    check '无待执行的分区写入' sh -c 'pve-disk plan | grep -q "write=0"'
+    check 'Overlay 实际可读写挂载' awk '$2=="/overlay" && $3=="f2fs" && $4~/^rw,/ {ok=1} END{exit !ok}' /proc/mounts
+    echo 'MANUAL 记录 df -k /overlay，核对 PVE 磁盘容量和扩盘前后的数据摘要。离线 fsck 仅在未挂载时运行。'
+else
+    echo 'SKIP 当前固件无 Phase 4.1 磁盘管理工具'
+fi

@@ -9,6 +9,7 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/stat.h>
+#include <sys/sysmacros.h>
 #include <unistd.h>
 typedef uint64_t u64;
 typedef uint32_t u32;
@@ -98,7 +99,16 @@ int main(int argc,char **argv) {
 #ifndef FIXTURE
     struct stat st,part;
     require(!stat(access("/rom/etc/preinit",F_OK)?"/":"/rom",&st) && !fstat(root,&part) && st.st_dev==part.st_rdev);
-    if(apply) require(access("/overlay/upper",F_OK)!=0);
+    if(apply) {
+        require(access("/overlay/upper",F_OK)!=0);
+        struct stat disk;
+        char path[128];
+        snprintf(path,sizeof path,"/sys/dev/block/%u:%u/../dev",major(part.st_rdev),minor(part.st_rdev));
+        FILE *fp=fopen(path,"r");
+        unsigned ma,mi;
+        require(fp && fscanf(fp,"%u:%u",&ma,&mi)==2 && !fclose(fp));
+        require(!fstat(fd,&disk) && disk.st_rdev==makedev(ma,mi));
+    }
 #endif
     u64 last=capacity(fd)/512-1;
     struct primary p;
@@ -115,10 +125,23 @@ int main(int argc,char **argv) {
     offset=(offset+65535)&~65535ULL;
     read_at(root,sb,sizeof sb,offset);
     u64 blocks=0;
-    if(!zero(sb,sizeof sb)) {
+    if(zero(sb,sizeof sb)) {
+        // Never classify a lost F2FS superblock as a factory-empty volume.
+        require(current==1073741824);
+#ifndef FIXTURE
+        static u64 buf[131072];
+        for(u64 pos=offset;pos<current;pos+=sizeof buf) {
+            size_t len=current-pos<sizeof buf?current-pos:sizeof buf;
+            read_at(root,buf,len,pos);
+            u64 nonzero=0;
+            for(size_t i=0;i<len/8;i++) nonzero|=buf[i];
+            require(!nonzero);
+        }
+#endif
+    } else {
         require(!memcmp(sb+1024,"\x10\x20\xf5\xf2",4) && !memcmp(sb+1024,sb+5120,44));
         memcpy(&blocks,sb+1060,8);
-        require(blocks>0 && blocks<=(current-offset)/4096);
+        require(blocks==(current-offset)/4096);
     }
     int disabled=!strcmp(argv[4],"disabled"), automatic=!strcmp(argv[4],"auto");
     require(disabled || automatic || !strcmp(argv[4],"gpt-only"));
@@ -144,9 +167,17 @@ int main(int argc,char **argv) {
            (unsigned long long)(target+1-66048),(unsigned long long)offset,
            (unsigned long long)blocks,change);
     if(!apply || !change) return 0;
-    int save=open("/tmp/pve-efi/boot/gpt.before",O_CREAT|O_TRUNC|O_WRONLY,0600);
+#ifdef FIXTURE
+    require(!apply);
+#endif
+    int save=open("/tmp/pve-efi/boot/gpt.before",O_CREAT|O_TRUNC|O_RDWR|O_NOFOLLOW,0600);
     require(save>=0 && write(save,&p,sizeof p)==sizeof p && write(save,&s,sizeof s)==sizeof s &&
-            !fsync(save) && !close(save));
+            !fsync(save));
+    struct primary saved;
+    struct secondary saved_tail;
+    read_at(save,&saved,sizeof saved,0);
+    read_at(save,&saved_tail,sizeof saved_tail,sizeof saved);
+    require(!memcmp(&saved,&p,sizeof p) && !memcmp(&saved_tail,&s,sizeof s) && !close(save));
     sync();
     u32 pmbr=last;
     memcpy(p.mbr+458,&pmbr,4);

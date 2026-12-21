@@ -26,10 +26,13 @@ def verify(c, r, name, cmd):
 
 def boot(c, r, size, prefix=''):
     q.boot(c)
+    verify(c,r,prefix+'ready',
+           'for n in $(seq 1 50); do pidof dnsmasq && pidof dropbear && pidof lucky && '
+           'ip link show br-lan && test -f /etc/config/network && exit 0; sleep 1; done; exit 1')
     verify(c,r,prefix+'capacity',
            f'pve-disk plan && test "$(cat /sys/class/block/vda2/size)" = {size*2097152-68096} && '
            'test -d /sys/firmware/efi && grep -q " /overlay f2fs " /proc/mounts && '
-           f'df -k /overlay | awk "END{{exit !(\$2 > {(size-0.8)*900000:.0f})}}"')
+           rf'df -k /overlay | awk "END{{exit !(\$2 > {(size-0.8)*900000:.0f})}}"')
     verify(c,r,prefix+'idempotent',
            'sha256sum /boot/gpt.before >/tmp/prev && pve-disk --dry-run | grep "write=0" && sha256sum -c /tmp/prev')
 
@@ -92,6 +95,34 @@ def guest(disk,size,phase):
     return bool(result) and set(result.values())=={'pass'}
 
 
+
+def policy_test(tmp):
+    disk=Path(tmp)/'policy.qcow2'
+    run('qemu-img','create','-f','qcow2','-F','qcow2','-b',image,disk,'2G')
+
+    def policy(c,r):
+        q.boot(c)
+        verify(c,r,'ready','for n in $(seq 1 45); do pidof dnsmasq && exit 0; sleep 1; done; exit 1')
+        verify(c,r,'policy',f'pve-disk plan && test "$(cat /sys/class/block/vda2/size)" = {expected} && '
+               f'pve-disk plan | grep -q "GPT_backup={backup} " && pve-disk {mode}')
+        c.sendline('poweroff')
+        c.expect(pexpect.EOF,timeout=120)
+        r['poweroff']='pass'
+
+    for i,(mode,expected,backup) in enumerate([
+            ('disabled',4126208,4194303), ('gpt-only',4126208,4194303),
+            ('auto',4126208,8388607), ('auto',8320512,8388607)]):
+        if i==1:
+            run('qemu-img','resize',disk,'4G')
+        tag=f'policy-{i}'
+        r=q.run_guest(image,out/f'disk-{tag}.log',Path('/usr/share/OVMF'),policy,
+                      disk=disk,accelerator='kvm')
+        report['cases'][tag]=r
+        (out/'disk-matrix.json').write_text(json.dumps(report,indent=2))
+        if not r or set(r.values())!={'pass'}:
+            break
+
+
 with tempfile.TemporaryDirectory() as tmp:
     for size in (2,4,8,16):
         disk=Path(tmp)/f'fresh{size}.qcow2'
@@ -108,5 +139,6 @@ with tempfile.TemporaryDirectory() as tmp:
         if size!=16 and guest(disk,size,'upgrade'):
             guest(disk,size,'restored')
         disk.unlink()
-fail_unless(len(report['cases'])==12 and all(set(x.values())=={'pass'} for x in report['cases'].values()),
+    policy_test(tmp)
+fail_unless(len(report['cases'])==16 and all(set(x.values())=={'pass'} for x in report['cases'].values()),
             'Incomplete disk matrix or assertion failure')

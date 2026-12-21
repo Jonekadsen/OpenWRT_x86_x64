@@ -4,10 +4,16 @@ set -eu
 umask 077
 [ "${1:-}" = --stop-services ] || { echo 'pve-backup --stop-services (maintenance window required)' >&2; exit 2; }
 pve-disk plan
+[ "$(uci -q get lucky.@lucky[0].configdir || echo /etc/config/lucky.daji)" = /etc/config/lucky.daji ] ||
+    { echo 'Custom Lucky directory requires separate migration'; exit 1; }
 dst=/tmp/pve-upgrade
 mkdir -m 700 "$dst"
 for s in cron openclash lucky openlist; do
     [ ! -x "/etc/init.d/$s" ] || "/etc/init.d/$s" stop
+done
+for n in $(seq 1 15); do
+    pidof lucky openlist clash_meta mihomo >/dev/null || break
+    sleep 1
 done
 for app in lucky openlist clash_meta mihomo; do
     if pidof "$app" >/dev/null; then echo "Still running: $app"; exit 1; fi
@@ -24,7 +30,7 @@ gzip -t "$dst/config.tgz"
 [ "$(wc -c < "$dst/config.tgz")" -le 8388608 ] || { echo "Use external data migration"; exit 1; }
 mkdir "$dst/test"
 tar xzf "$dst/config.tgz" -C "$dst/test"
-for path in /etc/openlist /etc/config/lucky.daji /etc/crontabs /etc/config/network /etc/config/firewall /etc/openclash /etc/samba /etc/sysupgrade.conf; do
+for path in /etc/openlist /etc/config/lucky.daji /etc/crontabs /etc/config /etc/openclash /etc/samba /etc/sysupgrade.conf; do
     [ -e "$path" ] || continue
     find "$path" -type f >"$dst/list"
     while IFS= read -r file; do
@@ -35,4 +41,7 @@ done
 if [ -f "$db" ]; then
     [ "$(sqlite3 -readonly "$dst/test$db" 'PRAGMA integrity_check;')" = ok ]
 fi
+for app in lucky openlist clash_meta mihomo; do
+    if pidof "$app" >/dev/null; then echo "Writer restarted: $app"; exit 1; fi
+done
 sha256sum "$dst/config.tgz"

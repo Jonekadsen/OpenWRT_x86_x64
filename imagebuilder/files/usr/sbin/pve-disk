@@ -57,7 +57,13 @@ echo "disk=$disk sectors=$1 GPT_backup=$2 PMBR=CRC-checked root=$root sectors=$3
 if [ "$action" != preinit ]; then
     loop=$(awk '$2=="/overlay" && $3=="f2fs"{print $1}' /proc/mounts)
     sys=/sys/class/block/${loop##*/}
-    test "$(cat "$sys/loop/backing_file")" = "$root" &&
+    # Linux may print a devtmpfs-relative path after pivot_root.
+    backing=$(cat "$sys/loop/backing_file")
+    case "$backing" in
+        "$root"|"/${root##*/}") ;;
+        *) fail "loop backing device" ;;
+    esac
+    test "$(cat "$path/dev")" = "$dev" &&
         test "$(cat "$sys/loop/offset")" = "$5" &&
         test "$(cat "$sys/size")" = "$(($3-$5/512))" || fail loop
     df -k /overlay
@@ -67,16 +73,36 @@ test "$mode" != disabled || exit 0
 test "$7" = 1 || exit 0
 attached=$(losetup -j "$root")
 test -z "$attached" || fail "existing loop"
-if [ "$6" != 0 ] && [ "$3" != "$4" ]; then
-    loop=$(losetup -f --show -r -o "$5" "$root")
-    fsck.f2fs --dry-run -f "$loop" </dev/null >/tmp/pve-fsck 2>&1 || { cat /tmp/pve-fsck; fail fsck; }
-    cat /tmp/pve-fsck
-    losetup -d "$loop"
-    grep -q 'checkpoint state = .* unmount' /tmp/pve-fsck || fail "unclean F2FS: recover offline first"
-    if grep -Eq 'Corrupted|\[Fail|\[ASSERT|orphan_inodes|quota_need_fsck' /tmp/pve-fsck; then fail fsck; fi
-fi
 mount -o remount,rw /tmp/pve-efi
 stage() { echo "$1" >"$dir/pve.busy"; sync; }
+check_f2fs() {
+    fsck.f2fs --dry-run -f "$1" </dev/null >/tmp/pve-fsck 2>&1 || { cat /tmp/pve-fsck; fail fsck; }
+    cat /tmp/pve-fsck
+    grep -q 'checkpoint state = ' /tmp/pve-fsck || fail checkpoint
+    if grep -Eq '\[Fail|\[ASSERT|quota_need_fsck|checkpoint state = .* (fsck|error|disabled|resizefs)' /tmp/pve-fsck; then fail fsck; fi
+}
+if [ "$6" != 0 ] && [ "$3" != "$4" ]; then
+    loop=$(losetup -f --show -r -o "$5" "$root")
+    check_f2fs "$loop"
+    losetup -d "$loop"
+    if grep -q 'checkpoint state = .* sudden-power-off' /tmp/pve-fsck; then
+        # OverlayFS pins the upper filesystem across a normal guest shutdown.
+        # Let the kernel replay at the ORIGINAL size, then unmount cleanly.
+        stage replay
+        mkdir -p /tmp/pve-replay
+        loop=$(losetup -f --show -o "$5" "$root")
+        mount -t f2fs -o rw,nodev,nosuid,noexec "$loop" /tmp/pve-replay
+        awk '$2=="/tmp/pve-replay" && $3=="f2fs" && $4~/^rw,/ {ok=1} END{exit !ok}' /proc/mounts
+        sync
+        umount /tmp/pve-replay
+        losetup -d "$loop"
+        loop=$(losetup -f --show -r -o "$5" "$root")
+        check_f2fs "$loop"
+        losetup -d "$loop"
+    fi
+    grep -q 'checkpoint state = .* unmount' /tmp/pve-fsck || fail "unclean F2FS"
+    if grep -Eq 'Corrupted|orphan_inodes' /tmp/pve-fsck; then fail checkpoint; fi
+fi
 stage GPT
 pve-gpt apply "$disk" "$root" "$mode"
 test "$(cat "$path/size")" = "$4" || fail BLKPG
@@ -85,7 +111,7 @@ if [ "$6" != 0 ] && [ "$3" != "$4" ]; then
     loop=$(losetup -f --show -o "$5" "$root")
     test "$(cat "/sys/class/block/${loop##*/}/size")" = "$(($4-$5/512))" || fail capacity
     resize.f2fs "$loop" </dev/null
-    fsck.f2fs --dry-run -f "$loop" </dev/null
+    check_f2fs "$loop"
     losetup -d "$loop"
     expected=$((($4*512-$5)/4096))
     result=$(pve-gpt plan "$disk" "$root" "$mode")

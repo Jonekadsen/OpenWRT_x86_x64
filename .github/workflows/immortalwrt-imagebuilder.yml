@@ -156,18 +156,20 @@ jobs:
 
       - name: KVM GPT、F2FS、扩盘与升级容量矩阵
         id: disks
-        continue-on-error: true
         run: |
           sudo usermod -aG kvm "$USER"
           sg kvm -c 'python3 -u imagebuilder/disk-matrix.py "$OUTPUT"'
 
       - name: Boot and test the image in isolated UEFI QEMU
+        if: "!cancelled() && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success')"
         run: |
           set -o pipefail
           /usr/bin/time -a -o "$RUNNER_TEMP/phase-times" -f "QEMU %e 秒" python3 -u imagebuilder/qemu-smoke.py "$OUTPUT" 2>&1 | tee "$OUTPUT/qemu-test.log"
 
       - name: Test sysupgrade of a disposable copy of the original release
-        if: inputs.test_reference_upgrade || needs.discover.outputs.changed == 'yes'
+        if: >-
+          !cancelled() && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success') &&
+          (inputs.test_reference_upgrade || needs.discover.outputs.changed == 'yes')
         run: |
           set -o pipefail
           if [[ -c /dev/kvm ]] && getent group kvm; then
@@ -189,10 +191,6 @@ jobs:
           else
             python3 -u imagebuilder/reboot.py "$OUTPUT"
           fi
-      - name: 磁盘矩阵失败时禁止发布
-        if: always() && steps.disks.outcome != 'success'
-        run: exit 1
-
       - name: 归档本地验收工具
         if: always()
         run: |
