@@ -226,7 +226,7 @@ def check_preserved_config(console, results):
           'grep -E "Step [0-9]|Error" /tmp/openclash.log | tail -12; exit 1')
 
 
-def run_guest(image, serial_log, ovmf, exercise, *, disk=None, payload=None, no_reboot=False, accelerator='tcg'):
+def run_guest(image, serial_log, ovmf, exercise, *, disk=None, payload=None, no_reboot=False, accelerator='tcg', controller='virtio', duplicate=False):
     code = ovmf / 'OVMF_CODE_4M.fd'
     vars_image = ovmf / 'OVMF_VARS_4M.fd'
     if not code.exists():
@@ -239,16 +239,24 @@ def run_guest(image, serial_log, ovmf, exercise, *, disk=None, payload=None, no_
         if not disk.exists():
             run('qemu-img', 'create', '-f', 'qcow2', '-F', 'qcow2', '-b', image, disk, '2G')
         shutil.copyfile(vars_image, variables)
+        boot_device = {
+            'virtio': 'virtio-blk-pci,drive=disk,bootindex=1',
+            'sata': 'ide-hd,bus=ide.0,drive=disk,bootindex=1',
+            'nvme': 'nvme,drive=disk,serial=PVE41,bootindex=1',
+        }[controller]
         arguments = ['-machine', 'q35', '-accel', accelerator, '-cpu', 'host' if accelerator == 'kvm' else 'Haswell-noTSX', '-smp', '4', '-m', '2048',
                      '-display', 'none', '-vga', 'none', '-monitor', 'none', '-serial', 'stdio',
                      '-drive', f'if=pflash,format=raw,readonly=on,file={code}',
                      '-drive', f'if=pflash,format=raw,file={variables}',
                      '-drive', f'if=none,id=disk,format=qcow2,file={disk}',
-                     '-device', 'virtio-blk-pci,drive=disk,bootindex=1',
+                     '-device', boot_device,
                      '-device', 'virtio-serial-pci', '-chardev', 'socket,path=' + temp + '/ga.sock,server=on,wait=off,id=ga',
                      '-device', 'virtserialport,chardev=ga,name=org.qemu.guest_agent.0',
                      '-netdev', 'user,id=lan,restrict=on,ipv4=off,ipv6=on', '-device', 'virtio-net-pci,netdev=lan,mac=52:54:00:11:01:01,romfile=',
                      '-netdev', 'user,id=wan,restrict=on', '-device', 'igb,netdev=wan,mac=52:54:00:11:01:02,romfile=']
+        if duplicate:
+            arguments += ['-drive', f'if=none,id=clone,format=qcow2,file={image},readonly=on',
+                          '-device', 'virtio-blk-pci,drive=clone']
         if no_reboot:
             arguments.append('-no-reboot')
         if payload is not None:

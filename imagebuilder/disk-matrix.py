@@ -27,7 +27,7 @@ def verify(c, r, name, cmd):
 def boot(c, r, size, prefix=''):
     q.boot(c)
     verify(c,r,prefix+'ready',
-           'for n in $(seq 1 50); do pidof dnsmasq && pidof dropbear && pidof lucky && '
+           'for n in $(seq 1 50); do test "$(readlink /overlay/.fs_state)" = 2 && pidof dnsmasq && pidof dropbear && pidof lucky && '
            'ip link show br-lan && test -f /etc/config/network && exit 0; sleep 1; done; exit 1')
     verify(c,r,prefix+'capacity',
            f'pve-disk plan && test "$(cat /sys/class/block/vda2/size)" = {size*2097152-68096} && '
@@ -102,7 +102,7 @@ def policy_test(tmp):
 
     def policy(c,r):
         q.boot(c)
-        verify(c,r,'ready','for n in $(seq 1 45); do pidof dnsmasq && exit 0; sleep 1; done; exit 1')
+        verify(c,r,'ready','for n in $(seq 1 45); do test "$(readlink /overlay/.fs_state)" = 2 && pidof dnsmasq && exit 0; sleep 1; done; exit 1')
         verify(c,r,'policy',f'pve-disk plan && test "$(cat /sys/class/block/vda2/size)" = {expected} && '
                f'pve-disk plan | grep -q "GPT_backup={backup} " && pve-disk {mode}')
         c.sendline('poweroff')

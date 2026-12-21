@@ -159,3 +159,4 @@ if command -v pve-disk >/dev/null; then
 else
     echo 'SKIP 当前固件无 Phase 4.1 磁盘管理工具'
 fi
+check 'Overlay 初始化已完成' test "$(readlink /overlay/.fs_state)" = 2

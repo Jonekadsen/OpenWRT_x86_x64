@@ -160,6 +160,12 @@ jobs:
           sudo usermod -aG kvm "$USER"
           sg kvm -c 'python3 -u imagebuilder/disk-matrix.py "$OUTPUT"'
 
+      - name: KVM 控制器、重复启动盘、中断与回滚
+        if: "!cancelled() && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success')"
+        run: |
+          sudo usermod -aG kvm "$USER"
+          sg kvm -c 'python3 -u imagebuilder/disk-safety.py "$OUTPUT"/*.qcow2 "$OUTPUT"'
+
       - name: Boot and test the image in isolated UEFI QEMU
         if: "!cancelled() && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success')"
         run: |
@@ -194,7 +200,7 @@ jobs:
       - name: 归档本地验收工具
         if: always()
         run: |
-          cp imagebuilder/{accept.sh,boot-probe.sh,MIGRATION.md,TRANSLATIONS.md,PACKAGE-DIFF.md,PHASE4.md} "$OUTPUT/"
+          cp imagebuilder/{accept.sh,boot-probe.sh,MIGRATION.md,TRANSLATIONS.md,PACKAGE-DIFF.md,PHASE4.md,DISK.md} "$OUTPUT/"
           if [[ -d reports ]]; then
             cp reports/*-update.json imagebuilder/feed-inventory.json.gz "$OUTPUT/"
           fi

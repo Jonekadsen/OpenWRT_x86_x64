@@ -1,0 +1,31 @@
+# PVE 启动盘管理 · Phase 4.1
+
+## 支持范围
+
+仅用于候选镜像的隔离克隆。磁盘允许扩大，不支持缩小。基础镜像仍是 1024 MiB 根分区与 32 MiB FAT16 启动区。目标是 x86/64、UEFI、512 B 逻辑扇区，当前保护上限 128 GiB。只处理内置盘，拒绝 USB、可移动介质、DM、RAID、非直接根和未确认的布局。不支持 extroot。设备名可以是 sd、vd 或 NVMe，实际控制器仍取决于内核在挂载根前是否提供驱动。
+
+| 入口 | 生效时间 | 行为 |
+|---|---|---|
+| `pve-disk plan` 或 `pve-disk --dry-run` | 当前 | 只读，根据 mountinfo、sysfs、cmdline 和 blkid 交叉检查。列出容量、策略、计划和实际 df。无法在线确认的离线检查仍需在下次开机执行 |
+| `pve-disk auto` | 后续开机 | 默认。移动备份表并扩展末端根分区，按需离线扩展 F2FS |
+| `pve-disk gpt-only` | 后续开机 | 只调整 PMBR、GPT 双表及可用边界，根分区保持原长度 |
+| `pve-disk disabled` | 后续开机 | 不写分区表，不扩大文件系统 |
+| `pve-backup --stop-services` | 当前 | 显式停服并检查配置备份，不刷机。停服后需自行恢复服务或停机 |
+
+在线执行入口仅设置下一次启动模式，必须正常关机再启动。策略保存在 EFI 分区内的 `boot/pve-mode`，已挂载系统中为 `/boot/pve-mode`。无配置即 auto。整盘写入可能丢失模式。设为 disabled 不会阻止操作系统对全新空盘执行正常的首次 Overlay 初始化。
+
+预演以扇区计数。第一个 sectors 为整盘，第二个为根分区。GPT_backup 应为整盘扇区数减一。free 包含保留的对齐空间。target 是计划根分区扇区数。offset 为 SquashFS 对齐后的字节长度。F2FS_blocks 为 4096 字节块数。预期 loop 字节数为 target × 512 − offset，df 的可用量还要扣除文件系统保留和已有数据。write=0 表示无需按当前策略改表，不能据此判定容量已充分使用。
+
+## 执行顺序与保护措施
+
+1. preinit 的 78_pve_disk 在 80_mount_root 之前运行。核验实际 SquashFS 挂载、根参数、分区序号和父盘。直接 UUID/PARTUUID 必须唯一匹配。系统运行后再次核验 /rom 和 /overlay loop 的 backing_file、offset、size。切根后 devtmpfs 可能报告相对于设备文件系统根的路径。
+2. 目标 SDK 编译 pve-gpt.c。要求保护 MBR、两个 92 字节头与 128 项数组 CRC 均有效，副本互指、内容一致。仅接受第 128 项 BIOS Boot 34–511、第 1 项 FAT 启动区 512–66047 和第 2 项根分区起于 66048。多余分区、未知尾部、混合 MBR 和损坏表均拒绝。允许同一镜像整盘升级在物理末尾留下匹配身份及布局的有效旧备份。跨磁盘 GUID 和跨布局升级未经批准。
+3. 原始末 LBA 为 2163262。较大磁盘以当前末扇区作为备份头，前面保留 32 扇区表项。根分区结束位置向下对齐至 1 MiB 边界，保留起始、标识和其他分区。按备份表、主表项、主头、PMBR 顺序同步和回读。用 BLKPG_RESIZE_PARTITION 更新已挂载只读根分区长度，核对内核容量。此操作不扩大只读 SquashFS 内容。
+4. [fstools rootdisk.c](https://github.com/openwrt/fstools/blob/16718b6e/libfstools/rootdisk.c) 从 bytes_used 向上取整到 64 KiB。仅在基础根分区剩余内容全部为零时允许交回 fstools 进行首次初始化。已有 F2FS 要求两份超级块的关键字段一致、容量匹配，先在旧大小只读 loop 上检查。若上次未完成干净卸载，允许内核按原大小回放日志，卸载后重做只读检查。遇到异常停止。扩大分区后新建独占 loop，离线执行 resize.f2fs，再检查文件系统和块数、卸载 loop，最后由 mount_root 建立正式映射。
+5. 操作前在 FAT 保存阶段标记，改表前读回验证 gpt.before。完成后 pve.busy 改为 pve.last。中断、未知布局或校验失败会停在串口 STOP，阻止后续自动格式化，无自动重启。仅支持手工从完整快照恢复。FAT 标记和表备份不提供断电原子性，不能恢复已移动的应用数据。诊断见串口、/tmp/pve-disk.log 和维护机挂载的 EFI 分区。
+
+## 升级边界
+
+[官方 platform.sh](https://github.com/immortalwrt/immortalwrt/blob/0c4cd0f9920a/target/linux/x86/base-files/lib/upgrade/platform.sh) 比较镜像分区和目标分区的编号、起始与长度，长度变化时整盘写入。未修改升级脚本。正常 auto 路径是在首次启动重建 GPT、扩展根分区、初始化新 Overlay 并由官方逻辑恢复已核验的归档。它不保留任意 Overlay 文件。改写整盘之前必须在外部做完整备份，特别是原 GPT 和 EFI。应用保护和失败回滚详见 [迁移指南](MIGRATION.md#phase-41-磁盘验收与回滚)。
+
+SQLite 停服、截断 WAL 并检查完整性，归档解包后再次检查。Lucky 先停止守护与服务，核对进程退出及文件内容，未实现 LevelDB 业务语义验证。自定义 Lucky 路径、外置共享、其他目录和运行中的写入任务需要离线单独处理。归档使用 sysupgrade -u 跳过与 ROM 一致的文件，限制为 8 MiB，超限阻止推荐升级路径。外部全盘副本不能省略。
