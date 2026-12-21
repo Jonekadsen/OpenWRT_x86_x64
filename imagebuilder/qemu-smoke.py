@@ -189,17 +189,20 @@ def smoke(console, results):
           'test -s /tmp/forward.html && exit 0; sleep 1; done; cat /tmp/client.log; exit 1')
     check(console, results, 'Guest agent and F2FS overlay',
           'for n in $(seq 1 30); do pidof qemu-ga && break; sleep 1; done; pidof qemu-ga && grep -q " /overlay f2fs " /proc/mounts && test -b /dev/vda2')
+    check(console, results, 'Fresh OpenClash enabled, no profile, network intact',
+          '/etc/init.d/openclash enabled && test "$(uci get openclash.config.enable)" = 1 && '
+          '! pidof clash && pidof dnsmasq && pidof dropbear && pidof uhttpd && nft list table inet fw4 >/dev/null')
     fixture = file_command('/etc/openclash/config/pve.yaml', 'mode: rule',
                            'proxies: [{name: local, type: http, server: 127.0.0.1, port: 8080}]',
                            'proxy-groups: [{name: PVE, type: select, proxies: [DIRECT, local]}]',
                            'rules: ["MATCH,PVE"]')
     check(console, results, 'Local OpenClash boot profile',
           f'mkdir -p /etc/openclash/config && {fixture} && /etc/init.d/openclash enabled')
-    check(console, results, 'Enable OpenClash on disposable disk only',
+    check(console, results, 'Select synthetic OpenClash profile without changing the factory enable flag',
           'uci set openclash.config.config_path=/etc/openclash/config/pve.yaml && '
           'uci set openclash.config.china_ip_route=0 && uci set openclash.config.china_ip6_route=0 && '
           'uci set openclash.config.disable_udp_quic=0 && uci set openclash.config.delay_start=0 && '
-          'uci set openclash.config.enable=1 && uci commit openclash')
+          'uci commit openclash')
     check(console, results, 'Prepare saved configuration on disposable disk',
           'uci revert lucky; uci revert openlist; '
           'uci set network.lan.ipaddr=192.168.76.1 && uci set network.globals.ula_prefix=fd76:11:22::/48 && '

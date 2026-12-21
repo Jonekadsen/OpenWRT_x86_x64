@@ -21,4 +21,10 @@ uci set openclash.config.smart_enable=0
 uci set openclash.config.core_type=Meta
 uci set openclash.config.release_branch=dev
 uci set openclash.config.core_version=linux-amd64-v3
+# config_generate only sets this marker on a factory install.
+if [ -f /tmp/immortalwrt-fresh-network ] && [ ! -e /sysupgrade.tgz ] && [ ! -e /tmp/sysupgrade.tar ]; then
+    /etc/init.d/openclash enable
+    /etc/init.d/openclash enabled
+    uci set openclash.config.enable=1
+fi
 uci commit openclash

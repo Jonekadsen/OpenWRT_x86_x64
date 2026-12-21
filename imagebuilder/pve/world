@@ -231,7 +231,6 @@ logd
 lsblk
 luci
 luci-app-adguardhome
-luci-app-advanced-reboot
 luci-app-argon-config
 luci-app-aria2
 luci-app-attendedsysupgrade
@@ -256,7 +255,6 @@ luci-app-vlmcsd
 luci-app-wol
 luci-app-zerotier
 luci-compat
-luci-i18n-advanced-reboot-zh-cn
 luci-i18n-argon-config-zh-cn
 luci-i18n-aria2-zh-cn
 luci-i18n-attendedsysupgrade-zh-cn

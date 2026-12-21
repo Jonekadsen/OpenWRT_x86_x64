@@ -23,12 +23,12 @@ class PVETests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
             audit(out, packages, packages)
-            for key in ('kmod-igb','coremark','luci-app-ramfree','qemu-ga','luci-i18n-advanced-reboot-zh-cn'):
+            for key in ('kmod-igb','coremark','luci-app-ramfree','qemu-ga','luci-i18n-autoreboot-zh-cn'):
                 altered = packages.copy()
                 del altered[key]
                 with self.assertRaises(ValueError):
                     audit(out, altered, packages)
-            for key in ('wireguard-tools','kmod-mlx4-core','haproxy','lib-new-dependency'):
+            for key in ('wireguard-tools','kmod-mlx4-core','haproxy','lib-new-dependency','luci-app-advanced-reboot','luci-i18n-advanced-reboot-zh-cn'):
                 with self.assertRaises(ValueError):
                     audit(out, {**packages,key:'1'}, packages)
                 self.assertEqual(json.loads((out/'pve-diff.json').read_text())['added'], [key])

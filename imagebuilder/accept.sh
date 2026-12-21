@@ -30,10 +30,10 @@ check IPv6前缀 sh -c 'ubus call network.interface dump | jsonfilter -e "@.inte
 check 防火墙 nft list table inet fw4
 check TUN test -c /dev/net/tun
 if command -v apk >/dev/null; then
-    for pkg in luci-i18n-attendedsysupgrade-zh-cn luci-app-openclash lucky openlist frps samba4-server netdata coremark luci-app-ramfree luci-app-advanced-reboot dnsmasq-full qemu-ga; do
+    for pkg in luci-i18n-attendedsysupgrade-zh-cn luci-app-openclash lucky openlist frps samba4-server netdata coremark luci-app-ramfree luci-app-autoreboot dnsmasq-full qemu-ga; do
         check "$pkg" apk info -e "$pkg"
     done
-    for pkg in haproxy ddns-scripts luci-app-homeproxy luci-app-passwall containerd modemmanager luci-proto-modemmanager wireguard-tools kmod-wireguard luci-proto-wireguard unetd; do
+    for pkg in luci-app-advanced-reboot luci-i18n-advanced-reboot-zh-cn haproxy ddns-scripts luci-app-homeproxy luci-app-passwall containerd modemmanager luci-proto-modemmanager wireguard-tools kmod-wireguard luci-proto-wireguard unetd; do
         if apk info -e "$pkg" >/dev/null 2>&1; then
             echo "FAIL 仍安装 $pkg"
         else
@@ -61,7 +61,11 @@ check QEMU代理 pidof qemu-ga
 check QEMU通道 test -c /dev/virtio-ports/org.qemu.guest_agent.0
 check OpenClash自启 /etc/init.d/openclash enabled
 check OpenClash已配置 test "$(uci -q get openclash.config.enable)" = 1
-check OpenClash进程 pidof clash
+if [ ! -s "$(uci -q get openclash.config.config_path)" ] && ! pidof clash >/dev/null; then
+    echo 'SKIP OpenClash 暂无选定的本地配置，检查订阅是否就绪'
+else
+    check OpenClash进程 pidof clash
+fi
 check Cron pidof crond
 check 升级目标识别 sh -c '. /lib/functions.sh && . /lib/upgrade/common.sh &&
     export_bootdevice && export_partdevice disk 0 && export_partdevice root 2 &&
@@ -87,7 +91,7 @@ check I210模块 test -d /sys/module/igb
 check Fullcone apk info -e kmod-nft-fullcone
 check TProxy apk info -e kmod-nft-tproxy
 check RAMFree中文 apk info -e luci-i18n-ramfree-zh-cn
-check 高级重启中文 apk info -e luci-i18n-advanced-reboot-zh-cn
+check 定时重启中文 apk info -e luci-i18n-autoreboot-zh-cn
 check 定时重启 apk info -e luci-app-autoreboot
 for mod in e1000e i40e igc mlx4_core mlx4_en mlx5_core r8101 r8125 r8126 r8168 tg3 mt76 snd wireguard vxlan; do
     if [ ! -d /rom/lib/modules ] || ! command -v lsmod >/dev/null; then

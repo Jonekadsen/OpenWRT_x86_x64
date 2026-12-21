@@ -94,6 +94,8 @@ def check_upgraded_guest(console, results):
                'for d in /etc/config/lucky.daji /etc/openclash/custom /etc/openlist; do '
                'grep -qx migration-probe "$d/fixture.txt" || exit 1; done; '
                'frps verify -c /etc/config/frps-test.toml')
+    QEMU.check(console, results, 'Preserve disabled OpenClash UCI flag',
+               'test "$(uci get openclash.config.enable)" = 0 && ! pidof clash')
     QEMU.check(console, results, 'Developer Alpha active and previous files backed up',
                'test "$(uci get openclash.config.smart_enable)" = 0 && '
                'test "$(uci get openclash.config.release_branch)" = dev && '

@@ -48,6 +48,35 @@ for plugin in "$@"; do
             sed -i "s/option release_branch 'master'/option release_branch 'dev'/" "$recipe/root/etc/config/openclash"
             sed -i 's/CORE_ARCH="linux-amd64-v1"/CORE_ARCH="linux-amd64-v3"/' "$recipe/root/etc/uci-defaults/luci-openclash"
             grep -q 'CORE_ARCH="linux-amd64-v3"' "$recipe/root/etc/uci-defaults/luci-openclash"
+            # Upstream boot() calls restart, whose stop_service rewrites DNS/firewall.
+            # With no profile or configured subscription, wait for provisioning.
+            python3 - "$recipe/root/etc/init.d/openclash" <<'PYBOOT'
+import sys
+from pathlib import Path
+init = Path(sys.argv[1])
+source = init.read_text()
+anchor = 'boot()\n{\n   delay_start='
+if source.count(anchor) != 1:
+    raise SystemExit('Unexpected OpenClash boot implementation')
+guard = '''boot()
+{
+   local profile
+   if [ "$(uci_get_config enable)" = 1 ]; then
+      profile=$(uci_get_config config_path)
+      if [ ! -s "$profile" ]; then
+         for profile in /etc/openclash/config/*; do
+            [ -f "$profile" ] && [ -s "$profile" ] && break
+         done
+         if [ ! -s "$profile" ] && ! uci -q show openclash | grep -q '=config_subscribe$'; then
+            logger -t openclash "Waiting for a profile"
+            return 0
+         fi
+      fi
+   fi
+   delay_start='''
+init.write_text(source.replace(anchor, guard))
+PYBOOT
+            sh -n "$recipe/root/etc/init.d/openclash"
             chmod 0755 "$recipe/root/etc/openclash/core/clash_meta"
             readelf -h "$recipe/root/etc/openclash/core/clash_meta" | grep 'X86-64'
             if readelf -l "$recipe/root/etc/openclash/core/clash_meta" | grep -q INTERP; then

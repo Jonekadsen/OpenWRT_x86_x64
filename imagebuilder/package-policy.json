@@ -1,7 +1,7 @@
 {
   "required": [
     "qemu-ga", "coremark", "kmod-fs-f2fs", "kmod-nft-fullcone", "frpc", "samba4-server", "netdata",
-    "luci-app-ramfree", "luci-i18n-ramfree-zh-cn", "luci-app-advanced-reboot", "luci-i18n-advanced-reboot-zh-cn",
+    "luci-app-ramfree", "luci-i18n-ramfree-zh-cn", "luci-i18n-autoreboot-zh-cn",
     "luci-app-autoreboot", "apk-openssl", "base-files", "block-mount", "ca-bundle", "dnsmasq-full", "dropbear", "firewall4",
     "frps", "luci-app-frps", "fstools", "kmod-fs-vfat", "kmod-igb", "kmod-nft-core",
     "kmod-nft-socket", "kmod-nft-tproxy", "kmod-ppp", "kmod-pppoe", "kmod-pppox", "kmod-tun",
@@ -9,6 +9,7 @@
     "luci-app-attendedsysupgrade", "luci-i18n-attendedsysupgrade-zh-cn", "sqlite3-cli", "ppp", "ppp-mod-pppoe", "uci", "uhttpd"
   ],
   "excluded": [
+    "luci-app-advanced-reboot", "luci-i18n-advanced-reboot-zh-cn",
     "kmod-wireguard", "wireguard-tools", "luci-proto-wireguard", "luci-app-wireguard",
     "unetd", "unet-cli", "luci-proto-unet", "luci-app-modem", "luci-app-hypermodem",
     "luci-proto-3g", "luci-proto-mbim", "luci-proto-modemmanager", "luci-proto-qmi", "luci-proto-quectel",

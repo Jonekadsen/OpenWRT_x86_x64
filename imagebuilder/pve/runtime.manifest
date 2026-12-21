@@ -413,7 +413,6 @@ lsblk - 2.41.5-r1
 lua - 5.1.5-r11
 luci - 26.298.29275~c84adb9
 luci-app-adguardhome - 26.298.29275~c84adb9
-luci-app-advanced-reboot - 1.1.2-r6
 luci-app-aria2 - 26.298.29275~c84adb9
 luci-app-attendedsysupgrade - 26.298.29275~c84adb9
 luci-app-autoreboot - 26.298.29275~c84adb9
@@ -440,7 +439,6 @@ luci-app-wol - 26.315.12466~b2e0be4
 luci-app-zerotier - 26.298.29275~c84adb9
 luci-base - 26.322.27569~476b525
 luci-compat - 26.298.29275~c84adb9
-luci-i18n-advanced-reboot-zh-cn - 26.339.72443~397a3fe
 luci-i18n-argon-config-zh-cn - 26.322.27521~8ca5c25
 luci-i18n-aria2-zh-cn - 26.339.72443~397a3fe
 luci-i18n-attendedsysupgrade-zh-cn - 26.339.72443~397a3fe

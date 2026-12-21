@@ -65,6 +65,8 @@ def metrics(ib, output, disk, raw, current):
         f.seek(1024+160)
         start, = struct.unpack('<Q', f.read(8))
     listing = subprocess.check_output(['unsquashfs', '-offset', str(start*512), '-ls', disk],text=True).splitlines()
+    fail_unless(not any('advanced-reboot' in path.lower() or 'advanced_reboot' in path.lower()
+                        for path in listing), 'Advanced Reboot files in SquashFS')
     modules = sorted(x for x in listing if re.search(r'\.ko(\.\w+)?$', x))
     (output/'kernel-modules.txt').write_text('\n'.join(modules)+'\n')
     retired = set((HERE/'pve/retired-modules').read_text().split())

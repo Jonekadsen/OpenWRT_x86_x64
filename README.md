@@ -14,7 +14,7 @@
 
 [Phase 4 设计与限制](imagebuilder/PHASE4.md) · [实机软件包差异](imagebuilder/PACKAGE-DIFF.md) · [验收报告](imagebuilder/BUILD-REPORT.md)
 
-本分支面向 VirtIO LAN 和 Intel I210 WAN。以实机验证的 569 包为审核基线，保留 QEMU Guest Agent、CoreMark、RAMFree 和高级重启。DDNS 由 Lucky 接管。升级前请核对 Lucky 版本与 OpenList 备份。
+本分支面向 VirtIO LAN 和 Intel I210 WAN。以实机验证的 569 包为审核基线，保留 QEMU Guest Agent、CoreMark、RAMFree 和定时重启及其中文包。DDNS 由 Lucky 接管。升级前请核对 Lucky 版本与 OpenList 备份。
 
 ## 选择镜像
 

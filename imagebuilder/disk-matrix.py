@@ -57,6 +57,10 @@ def records(c,r):
 
 def exercise(c,r,size,phase):
     boot(c,r,size)
+    if phase=='restored' and size==4:
+        verify(c,r,'disabled restored','test "$(uci get openclash.config.enable)" = 0 && ! /etc/init.d/openclash enabled && ! pidof clash')
+    else:
+        verify(c,r,'enabled without profile','test "$(uci get openclash.config.enable)" = 1 && /etc/init.d/openclash enabled && ! pidof clash && nft list table inet fw4 >/dev/null')
     if phase=='initial':
         seed(c,r)
         verify(c,r,'large write','dd if=/dev/zero of=/overlay/probe bs=1M count=1050 && sync && '
@@ -68,17 +72,33 @@ def exercise(c,r,size,phase):
     if phase=='upgrade':
         verify(c,r,'check image',f'head -c {payload.stat().st_size} /dev/vdb >/tmp/fw.img.gz && '
                f'echo "{digest}  /tmp/fw.img.gz" | sha256sum -c && sysupgrade -T /tmp/fw.img.gz')
+        if size==4:
+            verify(c,r,'disable before upgrade','uci set openclash.config.enable=0 && uci commit openclash && /etc/init.d/openclash disable')
         verify(c,r,'backup','pve-backup --stop-services')
         c.sendline('sysupgrade -f /tmp/pve-upgrade/config.tgz /tmp/fw.img.gz')
         c.expect(pexpect.EOF, timeout=240)
         r['sysupgrade exit']='pass'
         return
     if phase=='restored' or size==16:
+        if size==16:
+            profile=q.file_command('/etc/openclash/config/pve.yaml','mode: rule',
+                'proxies: [{name: local, type: http, server: 127.0.0.1, port: 8080}]',
+                'proxy-groups: [{name: PVE, type: select, proxies: [DIRECT, local]}]',
+                'rules: ["MATCH,PVE"]')
+            verify(c,r,'warm fixture','mkdir -p /etc/openclash/config && '+profile)
+            verify(c,r,'warm selection','uci set openclash.config.config_path=/etc/openclash/config/pve.yaml && '
+                   'uci set openclash.config.china_ip_route=0 && uci set openclash.config.china_ip6_route=0 && '
+                   'uci set openclash.config.disable_udp_quic=0 && uci commit openclash && sync')
         c.sendline('reboot')
         boot(c,r,size,'warm ')
         if phase=='restored':
+            expected=0 if size==4 else 1
+            verify(c,r,'warm switch',f'test "$(uci get openclash.config.enable)" = {expected} && '+
+                   ('! /etc/init.d/openclash enabled' if size==4 else '/etc/init.d/openclash enabled'))
             verify(c,r,'warm records','sha256sum -c /etc/pve-sums')
         else:
+            verify(c,r,'warm Alpha autostart',
+                   'for n in $(seq 1 55); do /etc/init.d/openclash enabled && pidof clash && exit 0; sleep 1; done; exit 1')
             verify(c,r,'warm read','sha256sum -c /overlay/sums')
     c.sendline('poweroff')
     c.expect(pexpect.EOF,timeout=120)
