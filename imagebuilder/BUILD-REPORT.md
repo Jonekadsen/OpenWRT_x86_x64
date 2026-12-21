@@ -1,3 +1,31 @@
+# Phase 4.1 · 修复 Phase3 保留配置升级时的 GPT 拒绝
+
+[下载候选镜像与串口记录](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/50921601790/artifacts/17491328668) · [成功验收 50921601790](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/50921601790) · [迁移和回退](https://github.com/Jonekadsen/OpenWRT_x86_x64/blob/phase4/pve-native/imagebuilder/MIGRATION.md) · [专项报告](https://github.com/Jonekadsen/OpenWRT_x86_x64/blob/phase4/pve-native/imagebuilder/pve/phase3-sata.json)
+
+镜像出自 [50914579260](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/50914579260) 的构建步骤，提交 7cd8d810f85c41cd8bf543d801ec217c78a9eb7a。该次整轮失败，原因是重复升级备份超限。验收提交 8e02db904c5c91c8b59f0508950589bb661e8ee3 只调整测试备份命令和检查。成功运行重新下载并验证了同一镜像。两个 ZIP 均按 GitHub 摘要核验，IMG.GZ、QCOW2 和 manifest 的哈希分别相同。成功归档内 81 项 SHA256 验证通过。以本分支迁移文档为准。
+
+| 文件 | SHA256 |
+|---|---|
+| IMG.GZ | `622bb7587abeba71f7dc4ed90b4f3d67e91b01e2515af24f2c684dded442626f` |
+| QCOW2 | `f5276f6affc2bf528792c2dd71436f820a9ddc83e6b6a00461424037b3396a8d` |
+| 验收 ZIP | `d2862eb5e89ce9f5716fbfdbe10c75bcdab76194e423cf164a760095030797ba` |
+
+## 根因与复现
+
+旧代码 b8aa7c7 在第 63 行起的复合断言将 Phase4 complete_gpt 处理后的末 LBA 2163262 当作所有布局的最小值。Phase3 原件为运行 50582363743，SHA256 见专项报告。主头签名、版本 65536、长度 92、头 CRC 22c95e23、自身 LBA 1、表起点 2、首可用 34、末可用 2163199、128×128 表项和数组 CRC 28ea21ea 均通过。peer 不超过物理末端且末可用等于 peer 减 33。唯一失败子项是 2163232 ≥ 2163262。此结论来自复现盘，未读取用户磁盘。
+
+Phase3 原始尾部为零，实测逐分区升级后旧位置有匹配的完整备用表。根分区末端 2163199 加 33 得 2163232，离镜像末端还有 30 扇区。旧候选配历史表在 TCG 重现 STOP。现对旧双表严格互证，仅对完整匹配历史标识和 CRC 的全零副本允许重建。两者均拒绝非空扩容空间。未改变 F2FS 算法、升级脚本、插件、内核或包清单。
+
+## 实测结论
+
+- PASS · KVM Q35、UEFI、4 vCPU、2 GiB RAM、2 GiB SATA，Phase3 执行保留配置 sysupgrade 后离线 peer 2163232。启动后 4194303，再次整盘升级写回 2163262，下一次启动恢复 4194303。离线核对 PMBR、主备 CRC、GUID、EFI、BIOS Boot 及根分区起点。两轮冷、热启动根分区均 4126208 扇区，F2FS 挂载，复查 write=0。
+- PASS · 冲突盘尾副本触发 STOP，主表、旧副本和目标表区域逐字节未改。16 项本地单测覆盖历史空副本、CRC、边界、异常尾部等。空副本恢复路径做了解析器测试，本轮 KVM 正向迁移实际走的是完整旧双表。
+- PASS · Phase3 使用 sysupgrade -u -b，合成备份 39249 字节，检查 OpenList 数据库、56 个 Lucky 文件和 OpenClash 测试文件。两轮升级验证 SQLite 完整性及两条存储、文件校验值、Lucky 进程、OpenClash 禁用状态、精简模块和 Whiteout。另有新装 Alpha 自启、Lucky Web、OpenList 服务与旧库迁移测试。569 包、249 kmod、25 LuCI 应用，manifest 与上一候选逐字节相同。
+- PASS · 16 组磁盘、9 组安全、42 项启动服务、29 项原作者升级检查。前两轮 50900587047 和 50908399994 分别暴露了旧副本预期错误与测试中 -no-reboot 误用，均已更正。历史原件来自限期 Actions artifact，失效后须另备同 SHA256 的可信原件再执行该专项。
+- 风险 · 关机或重启阶段仍见 METASYNC 在 libuv 中段错误，上一候选也能观察到。未阻止本轮重启，未确认根因或监控历史数据影响。需单独排查。真实 i5-4590T、I210 直通和生产应用数据需在 PVE 克隆机验收。故障盘先离线保全，从升级前完整备份克隆测试，勿回刷下方有同一兼容问题的旧候选。
+
+## 以下为修复前历史记录
+
 # Phase 4.1 · OpenClash 自启与插件精简候选
 
 [PR #7](https://github.com/Jonekadsen/OpenWRT_x86_x64/pull/7) · [构建与验收 50865739207](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/50865739207) · [下载镜像和原始报告](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/50865739207/artifacts/17467638877) · [最终 manifest](pve/phase41-final.manifest) · [磁盘复核](pve/phase41-final.json) · [迁移与回滚](MIGRATION.md)

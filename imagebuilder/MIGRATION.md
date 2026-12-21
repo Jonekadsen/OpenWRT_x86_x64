@@ -5,9 +5,10 @@
 ## 从 Phase3 迁移或遇到 preinit STOP
 
 1. 若旧候选停在 `mount_root blocked`，关机保留故障盘副本及串口记录。从**升级前**的完整 PVE 备份还原到隔离克隆机。不要在故障盘上清除 GPT、重建 Overlay、删除事务标记或强行跳过保护。若没有可用的升级前备份，请先离线保全整盘及 EFI 中的配置归档，暂停刷写。
-2. 保持 Q35、UEFI、SATA 和原磁盘容量。克隆机不可与生产机同时接入相同 LAN、拨号或占用同一 PCI 设备。按下方指南停服并另存应用数据。Phase3 没有 pve-backup，需要自行检查备份归档内实际文件，尤其是 OpenList、Lucky 和 OpenClash。核对本轮 IMG.GZ 哈希，执行 sysupgrade -T，再使用已核验的配置归档升级。不要使用强制升级。
-3. 第一次启动内核在 preinit 之前可能仍打印 2163232 与 4194303 的差异。检查后续串口是否通过 GPT 验证、完成 mount_root。2 GiB 磁盘运行 `pve-disk plan` 应见 `GPT_backup=4194303`、根分区 `sectors=4126208`、`write=0`。检查 `df -h /overlay`、应用记录和网络。再冷启动与热重启核对，两次均不得重复改表。出现 STOP 或数据不符请回退整盘备份，勿在生产盘上尝试修复。
-4. [磁盘布局与拒写条件](DISK.md#phase3-同布局迁移) 仅覆盖已核实的镜像。相同的 peer 值不能单独证明任意历史磁盘可修复。
+2. 保持 Q35、UEFI、SATA 和原磁盘容量。克隆机不可与生产机同时接入相同 LAN、拨号或占用同一 PCI 设备。按下方指南停服并另存应用数据。Phase3 没有 pve-backup，需要自行检查备份归档内实际文件，尤其是 OpenList、Lucky 和 OpenClash。核对本轮 IMG.GZ 哈希，执行 sysupgrade -T，准备下一步的配置归档。不要使用强制升级。
+3. Phase3 克隆上停服并确认无写入后，使用 `sysupgrade -u -b /tmp/phase3.tgz` 排除与旧 ROM 相同的文件。先独立保存完整数据和原有核心。校验 `gzip -t /tmp/phase3.tgz`、`wc -c </tmp/phase3.tgz`、归档成员和解出后的数据库。8 MiB 是本项目 EFI 备份上限，超出要单独迁移应用数据，禁止截断归档。用 `sysupgrade -T /tmp/fw.img.gz` 检查已核验的镜像，确认备份完整后才在隔离克隆机执行 `sysupgrade -f /tmp/phase3.tgz /tmp/fw.img.gz`。小写 -f 指定备份，不能跳过镜像检查。重复升级使用新系统的 pve-backup。第一次迁移若把旧 ROM 中未修改的大文件一并恢复到 Overlay，会增加下次备份超限的风险。
+4. 第一次启动内核在 preinit 之前可能仍打印 2163232 与 4194303 的差异。检查后续串口是否通过 GPT 验证、完成 mount_root。2 GiB 磁盘运行 `pve-disk plan` 应见 `GPT_backup=4194303`、根分区 `sectors=4126208`、`write=0`。检查 `df -h /overlay`、应用记录和网络。再冷启动与热重启核对，两次均不得重复改表。出现 STOP 或数据不符请回退整盘备份，勿在生产盘上尝试修复。
+5. [磁盘布局与拒写条件](DISK.md#phase3-同布局迁移) 仅覆盖已核实的镜像。相同的 peer 值不能单独证明任意历史磁盘可修复。
 
 ## PVE 9.3.1 专项步骤
 

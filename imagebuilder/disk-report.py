@@ -25,6 +25,22 @@ def report(folder):
     fail_unless(all(set(results.values()) == {'pass'} for results in groups.values()), 'Test failures')
     fail_unless(len(cases)==16 and all('policy' in cases[f'policy-{i}'] for i in range(4)), 'Policy coverage')
     fail_unless(safety['accelerator']=='kvm' and upgrade['accelerator']=='kvm', 'Missing acceleration')
+    if (folder/'phase3-sata.json').exists():
+        sata = read('phase3-sata')
+        fail_unless(sata['target']==raw and sata['accelerator']=='kvm' and sata['controller']=='sata'
+                    and sata['source']=='7f44d0bf798e17ae8f6d3053576877eb21dbf33e7572cb75ee5475ab0d03882b',
+                    'Unexpected Phase3 source or target')
+        for stage,peer in [('phase3',2163232),('migrated',4194303),('repeat',2163262),('final',4194303)]:
+            checks=sata['cases'][stage]
+            needed={f'offline GPT peer {peer}', 'cold ready'}
+            if stage=='phase3':
+                needed.update(['archive','conflicting GPT tail refused without writes'])
+            if stage in ('phase3','repeat'):
+                needed.update(['image','backup','upgrade'])
+            else:
+                needed.update(prefix+kind for prefix in ('cold ','warm ') for kind in ('capacity','data','modules'))
+            fail_unless(needed <= checks.keys() and set(checks.values())=={'pass'},'SATA '+stage)
+            groups['sata-'+stage]=checks
     audit = read('apk-audit')
     sizes = {p:audit[p]['size'] for p in ('f2fsck','losetup')}
     fail_unless(set(read('pve-diff')['added']) == sizes.keys() and not read('pve-diff')['missing'],
