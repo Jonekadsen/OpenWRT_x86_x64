@@ -22,7 +22,7 @@ report = dict(source=source_sha, target=digest, accelerator='kvm', controller='s
 fail_unless(os.access('/dev/kvm', os.W_OK | os.R_OK), 'KVM required')
 
 
-def inspect(raw, old):
+def inspect(raw, old, factory=False):
     last = 4194303
     peer = 2163232 if old else last
     with raw.open('rb') as f:
@@ -35,7 +35,7 @@ def inspect(raw, old):
             h = bytearray(f.read(512))
             f.seek(t*512)
             e = f.read(16384)
-            if old and a==peer:
+            if factory and a==peer:
                 fail_unless(not any(h+e), 'Phase3 secondary is not blank')
                 continue
             crc, = struct.unpack_from('<I',h,16)
@@ -101,7 +101,7 @@ with tempfile.TemporaryDirectory() as folder:
     with gzip.open(source) as src, raw.open('wb') as dst:
         shutil.copyfileobj(src,dst)
         dst.truncate(2<<30)
-    identity=inspect(raw,True)
+    identity=inspect(raw,True,factory=True)
     run('qemu-img','convert','-f','raw','-O','qcow2',raw,disk)
     for stage in ['phase3','repeat','final']:
         upgrade=stage!='final'
@@ -113,4 +113,28 @@ with tempfile.TemporaryDirectory() as folder:
         run('qemu-img','convert','-O','raw',disk,raw)
         fail_unless(inspect(raw,stage=='phase3')==identity,'Partition identity changed')
         result['offline GPT']='pass'
+        if stage=='phase3':
+            # Before first boot of the candidate the old peer MUST still be
+            # present with a valid, matching secondary. Exercise the inverse
+            # on a separate copy with foreign data in the destination GPT.
+            with raw.open('r+b') as f:
+                f.seek(4194271*512)
+                f.write(b'X')
+            broken=root/'broken.qcow2'
+            run('qemu-img','convert','-O','qcow2',raw,broken)
+            def refuse(c,r):
+                c.expect('pve-disk STOP: mount_root blocked',timeout=100)
+                fail_unless('pve-gpt: refused' in c.before and 'mount_root: switching' not in c.before,'Expected GPT refusal')
+                r['blocked']='pass'
+            rejected=q.run_guest(broken,out/'sata-corrupt.log',Path('/usr/share/OVMF'),refuse,
+                                 disk=broken,accelerator='kvm',controller='sata')
+            fail_unless(rejected=={'blocked':'pass'},'Conflicting destination accepted')
+            checkraw=root/'check.raw'
+            run('qemu-img','convert','-O','raw',broken,checkraw)
+            with raw.open('rb') as a, checkraw.open('rb') as b:
+                for sector,count in [(0,34),(2163200,33),(4194271,33)]:
+                    a.seek(sector*512)
+                    b.seek(sector*512)
+                    fail_unless(a.read(count*512)==b.read(count*512),'GPT modified on refusal')
+            result['conflicting GPT tail refused without writes']='pass'
         (out/'phase3-sata.json').write_text(json.dumps(report,indent=2))

@@ -80,13 +80,26 @@ static void validate(struct primary *p,struct secondary *s,int fd,u64 last) {
             e[1].start==66048 && e[1].end>=base_end && e[1].end<=h.last &&
             !zero(e[1].id,16) && memcmp(e[0].id,e[1].id,16));
     read_at(fd,s,sizeof *s,(h.peer-32)*512);
-    if(legacy && zero(s,sizeof *s)) {
+    int blank=legacy && zero(s,sizeof *s);
+    if(blank) {
         // Only the shipped ptgen primary, not general single-copy recovery.
         // Both CRCs were independently recomputed above. Pin the exact
         // partition IDs, attributes and header of the historical build.
         require(h.crc==0x22c95e23 && h.sum==0x28ea21ea);
         require(zero(h.pad,sizeof h.pad) && e[1].end==base_end);
+        const byte guid[]={0x9a,0x26,0x84,0x95,0xc6,0x58,0x58,0x4b,0x8a,0x91,0x5e,0x94,0xc9,0x5c,0xe4,0x00};
+        require(!memcmp(h.guid,guid,16) && !h.reserved);
+        for(int i=0;i<128;i++) {
+            if(i>1 && i<127) continue;
+            require(!memcmp(e[i].id,guid,15) && e[i].id[15]==i+1);
+            require(e[i].rest[0]==(i==0?4:0) && zero(e[i].rest+1,79));
+        }
         require(last>=2163262);
+    } else {
+        struct header expected=mirror(h);
+        require(!memcmp(&s->h,&expected,512) && !memcmp(s->e,e,sizeof s->e));
+    }
+    if(legacy) {
         // Reject foreign data anywhere in the proposed extension, including
         // the padded tail and destination GPT. No synthesized backup on disk
         // until the remaining device and filesystem checks have passed.
@@ -99,12 +112,9 @@ static void validate(struct primary *p,struct secondary *s,int fd,u64 last) {
             for(size_t i=0;i<n/8;i++) used|=gap[i];
             require(!used);
         }
-        fprintf(stderr,"pve-gpt: verified Phase3 primary and blank secondary, peer=%llu last=%llu\n",
+        fprintf(stderr,"pve-gpt: verified Phase3 layout, peer=%llu last=%llu\n",
                 (unsigned long long)h.peer,(unsigned long long)last);
-        return;
     }
-    h=mirror(h);
-    require(!memcmp(&s->h,&h,512) && !memcmp(s->e,e,sizeof s->e));
 }
 static u64 capacity(int fd) {
     u64 bytes;
