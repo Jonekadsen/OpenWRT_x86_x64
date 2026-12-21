@@ -71,10 +71,11 @@ def exercise(c,r):
         data=database()
         for i in range(0,len(data),320):
             check(c,r,f'database {i}',f'echo {data[i:i+320]} >> /tmp/db64')
-        check(c,r,'backup','base64 -d /tmp/db64 | gzip -dc >/etc/openlist/data.db && sha256sum /etc/config/lucky.daji/pve-* /etc/openclash/pve-test >/etc/pve-sums && printf "/etc/pve-sums\\n/etc/openclash/pve-test\\n/etc/config/lucky.daji/\\n/etc/openlist/\\n" >>/etc/sysupgrade.conf && sysupgrade -b /tmp/save.tgz && gzip -t /tmp/save.tgz')
+        check(c,r,'backup','base64 -d /tmp/db64 | gzip -dc >/etc/openlist/data.db && sha256sum /etc/config/lucky.daji/pve-* /etc/openclash/pve-test >/etc/pve-sums && printf "/etc/pve-sums\\n/etc/openclash/pve-test\\n/etc/config/lucky.daji/\\n/etc/openlist/\\n" >>/etc/sysupgrade.conf && sysupgrade -u -b /tmp/save.tgz && gzip -t /tmp/save.tgz')
+        check(c,r,'archive','wc -c /tmp/save.tgz && test "$(wc -c </tmp/save.tgz)" -le 8388608 && tar -tzf /tmp/save.tgz >/tmp/members && grep -q etc/openlist/data.db /tmp/members && grep -q etc/openclash/pve-test /tmp/members && test "$(grep -c etc/config/lucky.daji/pve- /tmp/members)" = 56')
         backup='/tmp/save.tgz'
     elif stage=='repeat':
-        check(c,r,'backup','pve-backup --stop-services')
+        check(c,r,'backup','pve-backup --stop-services || { du -ak /etc/openclash | sort -nr | head; wc -c /tmp/pve-upgrade/config.tgz; exit 1; }')
         backup='/tmp/pve-upgrade/config.tgz'
     else:
         c.sendline('reboot')
