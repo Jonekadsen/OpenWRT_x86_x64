@@ -85,7 +85,7 @@ static u64 capacity(int fd) {
     int sector;
     require(!ioctl(fd,BLKSSZGET,&sector) && sector==512 && !ioctl(fd,BLKGETSIZE64,&bytes));
 #endif
-    require(bytes%512==0 && bytes>=2163263ULL*512 && bytes<=128ULL<<30);
+    require(bytes%512==0 && bytes>=2097152ULL*512 && bytes<=128ULL<<30);
     return bytes;
 }
 int main(int argc,char **argv) {

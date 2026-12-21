@@ -65,7 +65,16 @@ if [ "$action" != preinit ]; then
 fi
 test "$mode" != disabled || exit 0
 test "$7" = 1 || exit 0
-test -z "$(losetup -j "$root")" || fail "existing loop"
+attached=$(losetup -j "$root")
+test -z "$attached" || fail "existing loop"
+if [ "$6" != 0 ] && [ "$3" != "$4" ]; then
+    loop=$(losetup -f --show -r -o "$5" "$root")
+    fsck.f2fs --dry-run -f "$loop" </dev/null >/tmp/pve-fsck 2>&1 || { cat /tmp/pve-fsck; fail fsck; }
+    cat /tmp/pve-fsck
+    losetup -d "$loop"
+    grep -q 'checkpoint state = .* unmount' /tmp/pve-fsck || fail "unclean F2FS: recover offline first"
+    if grep -Eq 'Corrupted|\[Fail|\[ASSERT|orphan_inodes|quota_need_fsck' /tmp/pve-fsck; then fail fsck; fi
+fi
 mount -o remount,rw /tmp/pve-efi
 stage() { echo "$1" >"$dir/pve.busy"; sync; }
 stage GPT
@@ -75,7 +84,6 @@ if [ "$6" != 0 ] && [ "$3" != "$4" ]; then
     stage F2FS
     loop=$(losetup -f --show -o "$5" "$root")
     test "$(cat "/sys/class/block/${loop##*/}/size")" = "$(($4-$5/512))" || fail capacity
-    fsck.f2fs --dry-run -f "$loop" </dev/null
     resize.f2fs "$loop" </dev/null
     fsck.f2fs --dry-run -f "$loop" </dev/null
     losetup -d "$loop"

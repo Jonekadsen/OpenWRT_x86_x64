@@ -154,6 +154,13 @@ jobs:
       - name: 对比 PVE 体积基线与软件包增量
         run: python3 imagebuilder/volume.py "$OUTPUT"
 
+      - name: KVM GPT、F2FS、扩盘与升级容量矩阵
+        id: disks
+        continue-on-error: true
+        run: |
+          sudo usermod -aG kvm "$USER"
+          sg kvm -c 'python3 -u imagebuilder/disk-matrix.py "$OUTPUT"'
+
       - name: Boot and test the image in isolated UEFI QEMU
         run: |
           set -o pipefail
@@ -182,6 +189,10 @@ jobs:
           else
             python3 -u imagebuilder/reboot.py "$OUTPUT"
           fi
+      - name: 磁盘矩阵失败时禁止发布
+        if: always() && steps.disks.outcome != 'success'
+        run: exit 1
+
       - name: 归档本地验收工具
         if: always()
         run: |

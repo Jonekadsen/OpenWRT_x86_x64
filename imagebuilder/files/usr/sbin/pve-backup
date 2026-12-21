@@ -1,0 +1,38 @@
+#!/bin/sh
+# Deliberate maintenance window. Leave writers stopped, even on error.
+set -eu
+umask 077
+[ "${1:-}" = --stop-services ] || { echo 'pve-backup --stop-services (maintenance window required)' >&2; exit 2; }
+pve-disk plan
+dst=/tmp/pve-upgrade
+mkdir -m 700 "$dst"
+for s in cron openclash lucky openlist; do
+    [ ! -x "/etc/init.d/$s" ] || "/etc/init.d/$s" stop
+done
+for app in lucky openlist clash_meta mihomo; do
+    if pidof "$app" >/dev/null; then echo "Still running: $app"; exit 1; fi
+done
+db=/etc/openlist/data.db
+if [ -f "$db" ]; then
+    [ "$(sqlite3 "$db" 'PRAGMA wal_checkpoint(TRUNCATE);' | cut -d '|' -f 1)" = 0 ]
+    [ "$(sqlite3 "$db" 'PRAGMA integrity_check;')" = ok ]
+fi
+sync
+sysupgrade -u -b "$dst/config.tgz"
+gzip -t "$dst/config.tgz"
+# Boot partition must also accommodate the kernel, GRUB and the backup.
+[ "$(wc -c < "$dst/config.tgz")" -le 8388608 ] || { echo "Use external data migration"; exit 1; }
+mkdir "$dst/test"
+tar xzf "$dst/config.tgz" -C "$dst/test"
+for path in /etc/openlist /etc/config/lucky.daji /etc/crontabs /etc/config/network /etc/config/firewall /etc/openclash /etc/samba /etc/sysupgrade.conf; do
+    [ -e "$path" ] || continue
+    find "$path" -type f >"$dst/list"
+    while IFS= read -r file; do
+        if [ ! -e "$dst/test$file" ] && cmp -s "$file" "/rom$file"; then continue; fi
+        cmp -s "$file" "$dst/test$file" || { echo "Backup content mismatch"; exit 1; }
+    done <"$dst/list"
+done
+if [ -f "$db" ]; then
+    [ "$(sqlite3 -readonly "$dst/test$db" 'PRAGMA integrity_check;')" = ok ]
+fi
+sha256sum "$dst/config.tgz"

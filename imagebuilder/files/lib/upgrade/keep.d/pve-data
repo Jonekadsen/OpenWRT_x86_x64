@@ -3,3 +3,4 @@
 /etc/openclash/
 /etc/crontabs/
 /etc/samba/
+/etc/sysupgrade.conf

@@ -157,7 +157,7 @@ def publish(repo):
     static = read(folder / 'pve-static.json')
     require(static['img_sha256'] == sha and not static['uncovered'], 'PVE audit mismatch')
     review = read(folder / 'pve-diff.json')
-    require(not any(review[k] for k in ('added', 'missing', 'returned')), 'Review PVE package changes')
+    require(set(review['added']) <= {'f2fsck', 'losetup'} and not review['missing'] and not review['returned'], 'Review PVE package changes')
     require(re.fullmatch(r'https://release[.]66666[.]host/v[0-9]+[.][0-9]+[.][0-9]+/',
                          read(folder/'plugins-lock.json')['lucky']['release_url']),
             'Lucky prerelease requires review, refusing automatic stable publication')
