@@ -12,9 +12,9 @@
 
 | 文件 | 用途 |
 |---|---|
-| [world](pve/world) | 319 项显式需求，保留两个虚拟能力。校验包名后与默认包、必要组件、插件约束一起交给 APK |
+| [world](pve/world) | 317 项显式需求，保留两个虚拟能力。校验包名后与默认包、必要组件、插件约束一起交给 APK |
 | [removed](pve/removed) | 172 项实机删除记录。仅在目标默认选择中做减法，不能强制破坏依赖 |
-| [runtime.manifest](pve/runtime.manifest) | 审核基线。对最终依赖闭包做集合差，不用固定数量替代包名校验 |
+| [runtime.manifest](pve/runtime.manifest) | 移除高级重启后的 567 项基线，另加两个磁盘工具。对最终依赖闭包做集合差，不用固定数量替代包名校验 |
 | [package-policy.json](package-policy.json) | 关键包、明确禁用项和替换关系 |
 | [pve_metrics.py](pve_metrics.py) | 比对软件包、镜像布局、模块、APK 架构和 kernel 依赖 |
 

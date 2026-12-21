@@ -1,3 +1,32 @@
+# Phase 4.1 · OpenClash 自启与插件精简候选
+
+[PR #7](https://github.com/Jonekadsen/OpenWRT_x86_x64/pull/7) · [构建与验收 50865739207](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/50865739207) · [下载镜像和原始报告](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/50865739207/artifacts/17467638877) · [最终 manifest](pve/phase41-final.manifest) · [磁盘复核](pve/phase41-final.json) · [迁移与回滚](MIGRATION.md)
+
+本轮镜像来自提交 `2450a9d726db7faeb2c6fde80224ea7c77a44a01`。独立下载后验证了 ZIP 和 75 项内部文件。未发布正式版本。
+
+| 产物 | SHA256 |
+|---|---|
+| IMG.GZ | `3abda975e9b5b0b1a056f03960ef3bc1ec2676b6cf42c242f8515cb387d2a2d9` |
+| QCOW2 | `86df6bcec8c0e6b4de0297f0566e8a52c1e829fda1e787ae10d81f34604cd73d` |
+| ZIP | `ad69bc9b8990504c320713f5b269aecb4a6946bb846aff13e87a36f93519177c` |
+
+## 本轮实测
+
+- PASS · 新装执行 /etc/init.d/openclash enable 并确认 enabled 成功，UCI 的 openclash.config.enable 为 1。ROM 已有 S99openclash。没有本地配置和订阅时启动钩子等待配置，未运行代理进程。DNS、DHCP、SSH、LuCI、Firewall4 测试通过。
+- PASS · 合成配置测试未手工开启 UCI 开关。冷启动和 16 GiB 组热重启后均检测到 clash 核心。保持 0.48.024、Developer Alpha alpha-gaf0c8cd、linux-amd64-v3。
+- PASS · 2、8 GiB 组保留启用状态，4 GiB 组先禁用服务并将 UCI 设为 0，回刷、冷启动和热重启后两项仍关闭。原作者镜像升级后保留关闭的 UCI 开关。
+- PASS · 对比下方 571 包候选，删除 luci-app-advanced-reboot 1.1.2-r6 和 luci-i18n-advanced-reboot-zh-cn 26.339.72443~397a3fe。没有其他包名或版本差异。复核实际 SquashFS 文件树无上述插件、菜单、脚本或翻译残留。保留 CoreMark、RAMFree、定时重启及后两者的中文包。
+- PASS · 569 个 APK、249 个 kmod、25 个 LuCI 应用，IMG.GZ 168845957 字节。两个旧 APK 合计登记 60623 字节，重打包的 OpenClash 登记量变化 469 字节，整体净减 60154 字节。两版镜像的 GPT 前 34 个扇区、磁盘预启动钩子、pve-disk、pve-gpt、pve-backup、platform.sh、Alpha 核心均逐项比对 SHA256 相同。
+- PASS · 仓库单元测试 15 项、QEMU 启动与服务 42 项、原作者固件升级 29 项、KVM 磁盘与升级矩阵 16 组、安全矩阵 9 组。新装 2/4/8/16 GiB、动态 2→4→8 GiB、保留配置回刷 2/4/8 GiB 均通过。详见上方磁盘复核 JSON。
+- PASS · [本地 TCG 附加记录](pve/phase41-final.upgrade.json)。将上版 2 GiB 克隆机的服务和 UCI 同时关闭，停服备份、校验镜像、保留配置升级。关闭状态、合成文件和 4126208 扇区根分区均保留。随后启用并冷启动错误 YAML，检查时代理未运行，LAN 地址、dnsmasq、Dropbear、uhttpd、fw4 表、本地 DNS 解析及 LuCI HTTP 请求均正常。解析失败后上游将 UCI 置 0，需修复后重新启用。此检查不证明全过程零丢包。
+- MANUAL · 实际订阅、节点、I210 直通与生产数据仍需在隔离克隆机确认。保留上一版对于 OVMF 写入边界、F2FS 检查点和整盘恢复的限制。请先保留可启动的完整 PVE 备份，避免直接在生产系统验证。
+
+## 上一版回滚依据
+
+下方内容为构建 50734626119 的历史结果，仅用于回滚和对照。旧镜像不包含本轮自启和精简调整。
+
+---
+
 # Phase 4.1 · PVE 通用磁盘候选
 
 [PR #7](https://github.com/Jonekadsen/OpenWRT_x86_x64/pull/7) · [运行 50734626119](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/50734626119) · [镜像及原始报告](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/50734626119/artifacts/17412111033) · [磁盘机制](DISK.md) · [克隆与回滚](MIGRATION.md#phase-41-磁盘验收与回滚)

@@ -40,7 +40,7 @@
 | 网络 | VirtIO · Intel igb · PPPoE · IPv6 · Firewall4 / nftables |
 | 服务 | OpenClash · Lucky · OpenList · FRPS · Samba · Netdata · Lucky DDNS |
 
-**OpenClash** 使用 Developer Alpha `linux-amd64-v3`。请确认宿主机支持 x86-64-v3，并向虚拟机透传相应 CPU 指令集。旧配置如含 `type: smart` 策略组，请先在副本上调整并验证。此版本不带 Smart 核心、蜂窝网络、WireGuard 或 UNet。
+**OpenClash** 新装默认开机自启。未配置时等待导入，保留配置升级沿用用户开关。使用 Developer Alpha `linux-amd64-v3`。请确认宿主机支持 x86-64-v3，并向虚拟机透传相应 CPU 指令集。旧配置如含 `type: smart` 策略组，请先在副本上调整并验证。此版本不带 Smart 核心、蜂窝网络、WireGuard 或 UNet。
 
 ## 从旧系统迁移
 

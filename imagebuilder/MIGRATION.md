@@ -17,6 +17,12 @@
 
 ## 新装默认 Developer 和网络精简
 
+新装会启用 OpenClash 服务并将 `openclash.config.enable` 设为 `1`。未配置本地文件或订阅时，开机跳过重启和流量接管，导入有效配置后在 LuCI 保存并应用。可用 `/etc/init.d/openclash enabled && echo enabled` 检查启动链接，`uci -q get openclash.config.enable` 检查配置开关。有配置时再用 `pidof clash` 验证核心。保留配置升级应对照升级前的两个开关核查，用户主动禁用时无需为了让验收脚本通过而开启。
+
+若已有 YAML 但解析失败，OpenClash 可能自行把 UCI 开关置为 0。修正配置后在 LuCI 重新启用、保存并应用，确认核心进程和 DNS 正常。
+
+已移除高级重启及中文包。保留定时重启及中文包、CoreMark 和 RAMFree。旧系统自定义备份中若包含旧插件文件或第三方自动装包脚本，请在克隆上检查，不要把整份旧 Overlay 直接覆盖到新系统。
+
 OpenClash 0.48.024 使用 [Developer 分支 Meta 核心](https://github.com/vernesong/OpenClash/tree/b39bb7f427773b2058e2458b05d2903165150a09/dev/meta) 的 linux-amd64-v3 版本，固定为 alpha-gaf0c8cd。Developer 对应 release_branch=dev，Smart 关闭。虚拟机须向客体暴露 x86-64-v3 指令集，特别是 AVX2、BMI2、FMA。建议 KVM 使用支持 v3 的宿主 CPU 直通。此核心不支持 type: smart。升级前必须在克隆机迁移依赖 Smart 的策略组。
 
 保留配置升级会将恢复到标准路径的不同旧核心及 Model.bin 备份到 /etc/openclash/previous.XXXXXX，并切换至 Developer Alpha。外部存储和小闪存模式请另行检查。请在克隆机核对 /etc/openclash/core/clash_meta -v、核心架构及更新分支。静态默认值不会清空用户备份。已移除蜂窝协议、ModemManager、WireGuard 和基于 WireGuard 的 UNet，保留以太网、PPPoE 和 IPv6。升级前确认管理通路不依赖已移除接口，单独检查旧配置中的对应接口、路由和防火墙关联。新装包含 attendedsysupgrade 中文翻译，使用在线升级前仍需确认远端能够提供本项目的自定义 APK。

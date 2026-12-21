@@ -1,5 +1,20 @@
 # PVE 软件包差异
 
+## Phase 4.1 最终候选与上一版
+
+[本轮 manifest](pve/phase41-final.manifest) 与 [上一版产物](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/50734626119/artifacts/17412111033) 对比，571 → 569 包，249 个 kmod 不变，LuCI 应用 26 → 25。
+
+| 移除项 | 旧版本 | 影响 |
+|---|---|---|
+| luci-app-advanced-reboot | 1.1.2-r6 | 移除高级重启菜单和脚本，保留定时重启 |
+| luci-i18n-advanced-reboot-zh-cn | 26.339.72443~397a3fe | 同步移除该菜单的中文翻译 |
+
+其余包名和版本完全一致。OpenClash 启动保护使登记体积增加 469 字节，整套 APK 登记体积净减 60154 字节。CoreMark、RAMFree、定时重启和后两者的中文包均保留。已检查实际 SquashFS 文件树。
+
+原始 786 包基线、历史 OWUT 请求及旧体积记录只供对照，不用作本轮安装清单。当前安装与验收依据为 pve/world、pve/runtime.manifest 和 package-policy.json。
+
+## 历史基准
+
 [Phase 3 原始运行](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/50582363743) 的镜像 SHA256 实算为 `7f44d0bf798e17ae8f6d3053576877eb21dbf33e7572cb75ee5475ab0d03882b`。从该镜像只读分区提取 APK installed 和 world，逐项核对构建 manifest。
 
 | 项目 | 结果 |
