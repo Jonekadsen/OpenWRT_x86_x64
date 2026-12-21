@@ -64,6 +64,51 @@ class Disk(unittest.TestCase):
         self.assertEqual(r.returncode,1 if reject else 0,r.stderr)
         return list(map(int,r.stdout.split()))
 
+    def historical(self):
+        disk=self.layout(tail=2163232)
+        with disk.open('r+b') as f:
+            f.seek(512)
+            h=bytearray(f.read(512))
+            entries=bytearray(f.read(16384))
+            guid=uuid.UUID('9584269a-58c6-4b58-8a91-5e94c95ce400').bytes_le
+            h[56:72]=guid
+            for i in (0,1,127):
+                entries[i*128+16:i*128+32]=guid[:-1]+bytes([i+1])
+            entries[48]=4
+            struct.pack_into('<I',h,88,zlib.crc32(entries))
+            h[16:20]=bytes(4)
+            struct.pack_into('<I',h,16,zlib.crc32(h[:92]))
+            f.seek(512)
+            f.write(h+entries)
+            f.seek(2163200*512)
+            f.write(bytes(33*512))
+        return disk
+
+    def test_phase3_blank_secondary(self):
+        disk=self.historical()
+        self.assertEqual(self.plan(),[4194304,2163232,2097152,4126208,1048576,0,1])
+        self.assertEqual(self.plan('disabled')[-1],0)
+        self.assertEqual(self.plan('gpt-only')[3],2097152)
+        for pos in [458,528,1024,2163200*512,2163232*512,2163262*512,3000000*512,(2<<30)-512]:
+            with disk.open('r+b') as f:
+                f.seek(pos)
+                saved=f.read(1)
+                f.seek(pos)
+                f.write(bytes([saved[0]^1]))
+            self.plan(reject=True)
+            with disk.open('r+b') as f:
+                f.seek(pos)
+                f.write(saved)
+        # Unrelated GUIDs with correct CRCs cannot invoke blank-copy recovery.
+        with self.layout(tail=2163232).open('r+b') as f:
+            f.seek(2163200*512)
+            f.write(bytes(33*512))
+        self.plan(reject=True)
+        self.layout(tail=2163232)
+        self.assertEqual(self.plan()[1],2163232)
+        self.layout(tail=2163233)
+        self.plan(reject=True)
+
     def test_modes_and_alignment(self):
         for size in (2,4,8,16):
             self.layout(size)
