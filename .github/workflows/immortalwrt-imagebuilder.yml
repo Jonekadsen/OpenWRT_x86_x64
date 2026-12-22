@@ -158,7 +158,9 @@ jobs:
         id: rolling
         run: |
           sudo usermod -aG kvm "$USER"
-          sg kvm -c 'python3 -u imagebuilder/rolling.py "$OUTPUT"'
+          python3 -m venv "$RUNNER_TEMP/web" --system-site-packages
+          "$RUNNER_TEMP/web/bin/pip" install playwright==1.52.0
+          sg kvm -c '"$RUNNER_TEMP/web/bin/python" -u imagebuilder/rolling.py "$OUTPUT"'
       - name: 保存滚动升级诊断
         if: always() && steps.rolling.outcome != 'skipped'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

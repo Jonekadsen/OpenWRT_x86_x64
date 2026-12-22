@@ -1,0 +1,34 @@
+"""Drive the actual LuCI sysupgrade dialog on the disposable KVM guest only."""
+import shutil
+from playwright.sync_api import sync_playwright
+
+
+def upload(port, firmware, expected, log):
+    with sync_playwright() as pw:
+        chrome = shutil.which('google-chrome') or shutil.which('chromium')
+        if not chrome:
+            raise RuntimeError('Chromium required')
+        browser = pw.chromium.launch(executable_path=chrome, headless=True)
+        page = browser.new_page()
+        page.set_default_timeout(120000)
+        try:
+            page.goto(f'http://127.0.0.1:{port}/cgi-bin/luci/admin/system/flash')
+            login = page.locator('input[name=luci_password]')
+            if login.count():
+                login.fill('test-vm-only-43')
+                login.press('Enter')
+            flash = page.locator('[id$=".sysupgrade"] button, button[id$=".sysupgrade"], input[id$=".sysupgrade"]').first
+            flash.click()
+            page.locator('#modal_overlay input[type=file]').set_input_files(str(firmware))
+            modal = page.locator('#modal_overlay .modal')
+            modal.locator('button.cbi-button-action:visible').first.click()
+            modal.get_by_text(expected, exact=False).first.wait_for(timeout=240000)
+            keep = modal.locator('input[type=checkbox]').first
+            if not keep.is_checked() or keep.is_disabled() or modal.locator('.danger').count():
+                raise ValueError('Unsafe LuCI firmware confirmation')
+            modal.locator('button.important').click()
+            modal.get_by_text('Flashing',exact=False).first.wait_for(timeout=30000)
+            page.wait_for_timeout(5000)
+        finally:
+            log.write_text(page.locator('body').inner_text()[-3500:])
+            browser.close()

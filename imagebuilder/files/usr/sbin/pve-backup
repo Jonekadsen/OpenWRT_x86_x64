@@ -13,7 +13,7 @@ check() {
     gzip -t "$1" || die gzip
     tar -tzf "$1" >"$dst/list" || die tar
     [ -s "$dst/list" ] || die empty
-    if grep -Eq '(^/|(^|/)\.\.(/|$)|^etc/pve-transfer$)' "$dst/list"; then die unsafe; fi
+    if grep -Eq '(^/|(^|/)\.\.(/|$)|^etc/pve-transfer$|^((www/luci-static/resources|usr/lib/lua/luci/view)/openclash/))' "$dst/list"; then die unsafe; fi
     # BusyBox tar can accept a stream missing both final zero blocks.
     gzip -dc "$1" | tail -c 1024 >"$dst/end"
     [ "$(wc -c <"$dst/end")" = 1024 ] && [ "$(digest "$dst/end")" = "$(dd if=/dev/zero bs=1024 count=1 2>/dev/null | sha256sum | cut -d' ' -f1)" ] || die truncated
@@ -58,15 +58,15 @@ if [ -n "$dev" ]; then
     trap 'umount "$dst/mnt"' EXIT
     work=$(mktemp -d "$dst/mnt/transfer.XXXXXX")
 fi
-for svc in cron openclash lucky openlist; do
+for svc in cron netdata openclash lucky openlist; do
     [ ! -x "/etc/init.d/$svc" ] || "/etc/init.d/$svc" stop
 done
 for n in $(seq 1 15); do
-    pidof lucky openlist clash clash_meta mihomo >/dev/null || break
+    pidof netdata lucky openlist clash clash_meta mihomo >/dev/null || break
     sleep 1
 done
 stopped() {
-    for app in lucky openlist clash clash_meta mihomo; do
+    for app in netdata lucky openlist clash clash_meta mihomo; do
         if pidof "$app" >/dev/null; then die "still running: $app"; fi
     done
 }
@@ -120,7 +120,7 @@ if [ -n "$dev" ]; then
     echo "External backup $uuid/$name"
 else
     rm -rf "$work/test"
-    [ "$bytes" -le $(((480-16)*1048576)) ] || die 'attach dedicated PVE-XFER ext4 disk before upgrading'
+    [ "$(free_k /tmp)" -gt 32768 ] || die tmp
 fi
 sha256sum "$dst/config.tgz"
 if [ "$1" = --legacy ]; then

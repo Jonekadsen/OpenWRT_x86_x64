@@ -11,18 +11,25 @@ def patch(name, old, new):
         raise ValueError(f'Upstream changed: {name}: {old}')
     p.write_text(s.replace(old, new))
 
+patch('sbin/sysupgrade','if [ -n "$CONF_IMAGE" ]; then','''if [ "$TEST" != 1 ]; then
+    pve-disk plan || exit 1
+    for f in /boot/pve.busy /boot/pve.busy.new /boot/pve.restore /boot/pve.restore.new; do
+        [ ! -e "$f" ] || exit 1
+    done
+    PVE_DIGEST="$(sha256sum "$IMAGE")" || exit 1
+    gzip -t "$IMAGE" || exit 1
+    PVE_FREE="$(gzip -dc "$IMAGE" | pve-gpt candidate)" || exit 1
+    echo "Verified target FAT free=$PVE_FREE $PVE_DIGEST"
+fi
+if [ -n "$CONF_IMAGE" ]; then''')
 patch('sbin/sysupgrade','[ $TEST -eq 1 ] || create_backup_archive "$CONF_TAR" || exit',
       '''if [ "$TEST" != 1 ]; then
         /usr/sbin/pve-backup --stop-services || exit 1
         mv /tmp/pve-upgrade/config.tgz "$CONF_TAR" || exit 1
     fi''')
-patch('sbin/sysupgrade','install_bin /sbin/upgraded','''if [ "$SAVE_CONFIG" = 1 ]; then
-    gzip -t "$IMAGE" || exit 1
-    gzip -dc "$IMAGE" | { head -c 537133056; cat >/dev/null; } | strings | grep -F PVE43-TRANSFER-V1-FAT480 >/dev/null || {
-        echo "Unsupported target backup protocol" >&2
-        exit 1
-    }
-    [ "$(wc -c <"$CONF_TAR")" -le $(((480-16)*1048576)) ] &&
+patch('sbin/sysupgrade','install_bin /sbin/upgraded','''echo "$PVE_DIGEST" | sha256sum -c || exit 1
+if [ "$SAVE_CONFIG" = 1 ]; then
+    [ "$(wc -c <"$CONF_TAR")" -le $((PVE_FREE-16777216)) ] &&
         gzip -t "$CONF_TAR" && tar -tzf "$CONF_TAR" >/tmp/pve-check &&
         test -s /tmp/pve-check && sha256sum "$CONF_TAR" || exit 1
     if grep -Eq '(^/|(^|/)\\.\\.(/|$))' /tmp/pve-check; then exit 1; fi

@@ -81,7 +81,7 @@ static void validate(struct primary *p,struct secondary *s,int fd,u64 last) {
             e[127].start==34 && e[127].end==511 && e[0].start==512 && e[0].end==start-1 &&
             e[1].end>=base_end && e[1].end<=h.last &&
             !zero(e[1].id,16) && memcmp(e[0].id,e[1].id,16));
-    read_at(fd,s,sizeof *s,(h.peer-32)*512);
+    if(fd>=0) read_at(fd,s,sizeof *s,(h.peer-32)*512);
     int blank=legacy && zero(s,sizeof *s);
     if(blank) {
         // Only the shipped ptgen primary, not general single-copy recovery.
@@ -131,7 +131,9 @@ static u64 capacity(int fd) {
     require(bytes%512==0 && bytes>=2097152ULL*512 && bytes<=128ULL<<30);
     return bytes;
 }
+#include "pve-image.h"
 int main(int argc,char **argv) {
+    if(argc==2 && !strcmp(argv[1],"candidate")) return candidate();
     require(argc==5);
     int apply=!strcmp(argv[1],"apply");
     require(apply || !strcmp(argv[1],"plan"));

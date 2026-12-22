@@ -281,7 +281,7 @@ def configure_image(work, ib):
         marker + f'\n\tpython3 "{HERE}/patch-root.py" "$(TARGET_DIR)"'))
     makefile = ib / 'target/linux/x86/image/Makefile'
     grub = makefile.with_name('grub-efi.cfg')
-    grub.write_text(grub.read_text() + '\n# PVE43-TRANSFER-V1-FAT480\n')
+    grub.write_text(grub.read_text() + '\n# PVE42-TRANSFER-V1-FAT10\n# PVE43-TRANSFER-V1-FAT480\n')
     old = '\t-$(CP) $(STAGING_DIR_ROOT)/boot/. $@.boot/boot/\n'
     new = '\tif [ -d $(STAGING_DIR_ROOT)/boot ]; then $(CP) $(STAGING_DIR_ROOT)/boot/. $@.boot/boot/; fi\n'
     content = makefile.read_text()

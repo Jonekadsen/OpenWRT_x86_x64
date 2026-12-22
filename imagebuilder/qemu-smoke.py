@@ -232,7 +232,7 @@ def check_preserved_config(console, results):
           'grep -E "Step [0-9]|Error" /tmp/openclash.log | tail -12; exit 1')
 
 
-def run_guest(image, serial_log, ovmf, exercise, *, disk=None, payload=None, no_reboot=False, accelerator='tcg', controller='virtio', duplicate=False, vault=None):
+def run_guest(image, serial_log, ovmf, exercise, *, disk=None, payload=None, no_reboot=False, accelerator='tcg', controller='virtio', duplicate=False, vault=None, browser_port=None, browser_ip=2):
     code = ovmf / 'OVMF_CODE_4M.fd'
     vars_image = ovmf / 'OVMF_VARS_4M.fd'
     if not code.exists():
@@ -261,6 +261,10 @@ def run_guest(image, serial_log, ovmf, exercise, *, disk=None, payload=None, no_
                      '-device', 'virtserialport,chardev=ga,name=org.qemu.guest_agent.0',
                      '-netdev', 'user,id=lan,restrict=on,ipv4=off,ipv6=on', '-device', 'virtio-net-pci,netdev=lan,mac=52:54:00:11:01:01,romfile=',
                      '-netdev', 'user,id=wan,restrict=on', '-device', 'igb,netdev=wan,mac=52:54:00:11:01:02,romfile=']
+        if browser_port:
+            lan=arguments.index('user,id=lan,restrict=on,ipv4=off,ipv6=on')
+            arguments[lan]=('user,id=lan,restrict=on,net=10.10.10.0/24,host=10.10.10.253,'
+                            f'hostfwd=tcp:127.0.0.1:{browser_port}-10.10.10.{browser_ip}:80')
         if controller=='scsi':
             arguments[0:0]=['-device','virtio-scsi-pci,id=scsi0']
         if vault:

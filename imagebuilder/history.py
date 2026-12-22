@@ -19,6 +19,7 @@ target=checksum(fw)
 helper=Path(__file__).parent/'files/usr/sbin/pve-backup'
 encoded=base64.b64encode(gzip.compress(helper.read_bytes())).decode()
 sources={
+    'phase42': (17531416410,'190f39ecbfb79ac604559555d4b65ee1f4612d21d7c083e42f1acc101a43c55c'),
     'phase3': (17349065752,'7f44d0bf798e17ae8f6d3053576877eb21dbf33e7572cb75ee5475ab0d03882b'),
     'phase4': (17373266613,'313abdb01e4dca783f704800584ea52e507e7171452bcaf18e7b0aa551375ab8'),
     'phase41': (17412111033,'74336e292f390e2c4fbff1001bd7829d4adc4023987aad80f2e89646a3670ea0'),
@@ -73,6 +74,10 @@ def exercise(c,r):
         r['upgrade']='pass'
     else:
         verify(c,r,'restored','sha256sum -c /etc/hsums && test "$(uci get openclash.config.enable)" = 0 && pve-disk plan | grep "GPT_backup=4194303 .*write=0" && test ! -e /boot/pve.restore && test ! -e /boot/pve.busy')
+        if name=='phase42' and detached:
+            c.sendline('reboot')
+            q.boot(c)
+            verify(c,r,'warm','sha256sum -c /etc/hsums && pve-disk plan | grep "write=0" && pidof procd')
         c.sendline('poweroff')
         c.expect(q.pexpect.EOF,timeout=120)
 
@@ -89,13 +94,13 @@ for name,(_,digest) in sources.items():
         run('qemu-img','resize',disk,'2G')
         run('truncate','-s','1G',vault)
         run('mkfs.ext4','-q','-F','-L','PVE-XFER',vault)
-        for before in [True,False]:
-            key=name+('-old' if before else '-new')
+        for before,detached in [(True,False),(False,False)]+([(False,True)] if name=='phase42' else []):
+            key=name+('-old' if before else '-detached' if detached else '-new')
             result=q.run_guest(disk,out/f'history-{key}.log',Path('/usr/share/OVMF'),exercise,disk=disk,
-                               vault=vault,accelerator='kvm',controller='sata',payload=fw if before else None,no_reboot=before)
+                               vault=None if detached else vault,accelerator='kvm',controller='sata',payload=fw if before else None,no_reboot=before)
             report['cases'][key]=result
             (out/'history.json').write_text(json.dumps(report,indent=2))
             if not result or set(result.values())!={'pass'} or ('upgrade' if before else 'restored') not in result:
                 break
-fail_unless(len(report['cases'])==2*len(sources) and all('restored' in report['cases'].get(n+'-new',{}) and
+fail_unless(len(report['cases'])==2*len(sources)+int("phase42" in sources) and all('restored' in report['cases'].get(n+'-new',{}) and
             set(report['cases'][n+'-new'].values())=={'pass'} for n in sources),'Historical upgrade matrix')
