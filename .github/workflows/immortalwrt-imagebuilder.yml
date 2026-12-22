@@ -180,7 +180,7 @@ jobs:
         if: "!cancelled() && steps.sources.outcome == 'success'"
         run: |
           sudo usermod -aG kvm "$USER"
-          sg kvm -c 'python3 -u imagebuilder/history.py "$OUTPUT" "$RUNNER_TEMP/history" verify'
+          sg kvm -c '"$RUNNER_TEMP/web/bin/python" -u imagebuilder/history.py "$OUTPUT" "$RUNNER_TEMP/history" verify'
       - name: 历史版本迁移证据
         if: always() && steps.sources.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

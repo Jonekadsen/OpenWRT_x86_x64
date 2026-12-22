@@ -1,15 +1,9 @@
 --- a/database/sqlite/sqlite_metadata.c
 +++ b/database/sqlite/sqlite_metadata.c
-@@ -1231,9 +1231,9 @@
-     uv_cond_destroy(&wc->cmd_cond);
-     int rc;
- 
+@@ -1234,3 +1234,3 @@
 -    do {
 -        rc = uv_loop_close(loop);
 -    } while (rc != UV_EBUSY);
 +    // A successful close releases loop internals. Never close it twice.
 +    rc = uv_loop_close(loop);
 +    fatal_assert(rc == 0);
- 
-     freez(loop);
-     worker_unregister();

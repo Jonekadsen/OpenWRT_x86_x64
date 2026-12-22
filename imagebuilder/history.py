@@ -64,17 +64,24 @@ def exercise(c,r):
             verify(c,r,'transfer helper',f'echo {encoded[i:i+340]} >>/tmp/helper64')
         verify(c,r,'verify helper',f'base64 -d /tmp/helper64 | gzip -dc >/tmp/helper && echo "{checksum(helper)}  /tmp/helper" | sha256sum -c')
         verify(c,r,'seed','mkdir -p /etc/openclash /etc/config/lucky.daji && echo keep >/etc/config/lucky.daji/test42 && dd if=/dev/urandom of=/etc/openclash/history.bin bs=1M count=60 && sha256sum /etc/openclash/history.bin /etc/config/lucky.daji/test42 >/etc/hsums && printf "/etc/hsums\\n/etc/openclash/history.bin\\n/etc/config/lucky.daji/test42\\n" >>/etc/sysupgrade.conf && uci set openclash.config.enable=0 && uci commit openclash')
-        verify(c,r,'read image',f'head -c {fw.stat().st_size} /dev/vdb >/tmp/fw.img.gz && echo "{target}  /tmp/fw.img.gz" | sha256sum -c')
-        c.sendline(f'sh /tmp/helper --legacy /tmp/fw.img.gz {target}')
-        c.expect_exact('/tmp/fw.img.gz',timeout=20)
-        fail_unless(c.expect(['Commencing upgrade',r'root@[^:]+:~# '],timeout=360)==0,'legacy migration')
+        if name=='phase42-web':
+            from luci_upgrade import upload
+            verify(c,r,'old layout','test "$(cat /sys/class/block/sda1/size)" = 65536 && pve-disk plan | grep "sectors=4126208 .*write=0" && blkid -t LABEL=PVE-XFER -o device | grep -x /dev/vda')
+            verify(c,r,'test login',r"printf 'test-vm-only-43\ntest-vm-only-43\n' | passwd root && uci set luci.main.lang=en && uci commit luci && df -k /tmp /boot && free")
+            upload(18082,fw,target,out/'history-web.txt')
+            r['LuCI SHA256 and keep']='pass'
+        else:
+            verify(c,r,'read image',f'head -c {fw.stat().st_size} /dev/vdb >/tmp/fw.img.gz && echo "{target}  /tmp/fw.img.gz" | sha256sum -c')
+            c.sendline(f'sh /tmp/helper --legacy /tmp/fw.img.gz {target}')
+            c.expect_exact('/tmp/fw.img.gz',timeout=20)
+            fail_unless(c.expect(['Commencing upgrade',r'root@[^:]+:~# '],timeout=360)==0,'legacy migration')
         # ubus can disconnect the shell while stage2 takes over.
-        c.expect('Upgrade completed',timeout=300)
+        c.expect('Upgrade completed',timeout=540)
         c.expect(q.pexpect.EOF,timeout=120)
         r['upgrade']='pass'
     else:
         verify(c,r,'restored','sha256sum -c /etc/hsums && test "$(uci get openclash.config.enable)" = 0 && pve-disk plan | grep "GPT_backup=4194303 .*write=0" && test ! -e /boot/pve.restore && test ! -e /boot/pve.busy')
-        if name=='phase42' and detached:
+        if detached:
             c.sendline('reboot')
             q.boot(c)
             verify(c,r,'warm services','for i in $(seq 1 45); do pidof dnsmasq && pidof dropbear && pidof lucky && exit 0; sleep 1; done; exit 1')
@@ -82,9 +89,11 @@ def exercise(c,r):
         c.sendline('poweroff')
         c.expect(q.pexpect.EOF,timeout=120)
 
+if 'phase42' in sources:
+    sources={'phase42-web':sources['phase42'],**sources}
 for name,(_,digest) in sources.items():
     with tempfile.TemporaryDirectory() as tmp:
-        src=cache/(name+'.gz')
+        src=cache/(name.removesuffix('-web')+'.gz')
         fail_unless(checksum(src)==digest,name)
         d=Path(tmp)
         disk=d/'guest.qcow2'
@@ -95,17 +104,20 @@ for name,(_,digest) in sources.items():
         run('qemu-img','resize',disk,'2G')
         run('truncate','-s','1G',vault)
         run('mkfs.ext4','-q','-F','-L','PVE-XFER',vault)
-        for before,detached in [(True,False),(False,False)]+([(False,True)] if name=='phase42' else []):
+        for before,detached in [(True,False),(False,False)]+([(False,True)] if name.startswith('phase42') else []):
             key=name+('-old' if before else '-detached' if detached else '-new')
             result=q.run_guest(disk,out/f'history-{key}.log',Path('/usr/share/OVMF'),exercise,disk=disk,
-                               vault=None if detached else vault,accelerator='kvm',controller='sata',payload=fw if before else None,no_reboot=before)
+                               vault=None if detached else vault,accelerator='kvm',controller='sata',browser_port=18082 if before and name.endswith("-web") else None,
+                               payload=fw if before and not name.endswith("-web") else None,no_reboot=before)
             report['cases'][key]=result
             (out/'history.json').write_text(json.dumps(report,indent=2))
             if not result or set(result.values())!={'pass'} or ('upgrade' if before else 'restored') not in result:
                 break
-if 'phase42' in sources:
-    detached=report['cases'].get('phase42-detached',{})
+for scenario in ('phase42','phase42-web'):
+    if scenario not in sources:
+        continue
+    detached=report['cases'].get(scenario+'-detached',{})
     fail_unless({'ready','restored','warm'}<=detached.keys() and set(detached.values())=={'pass'},
                 'Detached cold and warm boot failed')
-fail_unless(len(report['cases'])==2*len(sources)+int("phase42" in sources) and all('restored' in report['cases'].get(n+'-new',{}) and
+fail_unless(len(report['cases'])==2*len(sources)+2*int("phase42" in sources) and all('restored' in report['cases'].get(n+'-new',{}) and
             set(report['cases'][n+'-new'].values())=={'pass'} for n in sources),'Historical upgrade matrix')
