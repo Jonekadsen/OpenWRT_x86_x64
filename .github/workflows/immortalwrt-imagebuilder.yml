@@ -70,7 +70,7 @@ jobs:
       (needs.discover.result == 'success' && needs.discover.outputs.changed == 'yes' &&
       !inputs.retest_run_id && !inputs.test_lucky_sdk))
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 150
     env:
       OUTPUT: ${{ github.workspace }}/firmware-output
     steps:

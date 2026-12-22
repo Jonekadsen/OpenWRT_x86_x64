@@ -87,3 +87,9 @@ patch('lib/upgrade/platform.sh','done < /tmp/partmap.image','''done < /tmp/partm
     get_image "$1" | /usr/sbin/pve-gpt verify-parts "/dev/$diskdev" || pve_transfer_stop''')
 patch('lib/upgrade/platform.sh','v "Unable to find partition $part device, skipped."','pve_transfer_stop')
 patch('lib/upgrade/platform.sh','partx -a - "/dev/$diskdev"','partx -a - "/dev/$diskdev" || pve_transfer_stop')
+
+# The pinned rpcd file.exec kills the sysupgrade process after the shipped
+# 30 s. Use rpcd's supported finite timeout. Leave custom UCI values alone.
+patch('etc/init.d/rpcd','local timeout=$(uci -q get rpcd.@rpcd[0].timeout)',
+      '''local timeout=$(uci -q get rpcd.@rpcd[0].timeout)
+    if [ "$timeout" = 30 ]; then timeout=240; fi''')

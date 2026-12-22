@@ -19,7 +19,14 @@ def boot(console):
     if result:
         raise ValueError('Preinit refused disk or restore, inspect serial log')
     console.sendline('')
-    console.expect(r'root@[^:\r\n]+:[^\r\n]*# ', timeout=60)
+    # First prompt may interleave with module logs. Only send blank lines
+    # until an actual root shell prompt is seen.
+    for _ in range(6):
+        if console.expect([r'root@[^:\r\n]+:[^\r\n]*# ',pexpect.TIMEOUT],timeout=10)==0:
+            break
+        console.sendline('')
+    else:
+        raise ValueError('Missing root prompt')
 
 
     # Kernel chatter around the first prompt can drop UART input. Retry only

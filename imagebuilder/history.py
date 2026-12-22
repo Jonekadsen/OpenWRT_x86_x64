@@ -67,6 +67,9 @@ def exercise(c,r):
         if name=='phase42-web':
             from luci_upgrade import upload
             verify(c,r,'old layout','test "$(cat /sys/class/block/sda1/size)" = 65536 && pve-disk plan | grep "sectors=4126208 .*write=0" && blkid -t LABEL=PVE-XFER -o device | grep -x /dev/vda')
+            # Unmodified 4.2 timed out in rpcd on run 51075485166. Exercise
+            # this alternative only with a temporary, uncommitted override.
+            verify(c,r,'temporary rpcd timeout',r'''test -z "$(uci changes rpcd)" && uci set rpcd.@rpcd[0].timeout=240 && /etc/init.d/rpcd restart && sleep 3 && uci revert rpcd && test "$(uci get rpcd.@rpcd[0].timeout)" = 30 && tr '\000' ' ' </proc/$(pidof rpcd | cut -d' ' -f1)/cmdline | grep -F -- '-t 240' ''')
             verify(c,r,'test login',r"printf 'test-vm-only-43\ntest-vm-only-43\n' | passwd root && uci set luci.main.lang=en && uci commit luci && df -k /tmp /boot && free")
             upload(18082,fw,target,out/'history-web.txt')
             r['LuCI SHA256 and keep']='pass'

@@ -44,6 +44,7 @@ def exercise(c,r):
             verify(c,r,f'database {j}',f'echo {data[j:j+320]} >>/tmp/db64')
         verify(c,r,'import','base64 -d /tmp/db64 | gzip -dc >/etc/openlist/data.db')
     if browser:
+        verify(c,r,'rpcd bounded timeout',r'''for p in $(pidof rpcd); do tr '\000' ' ' </proc/$p/cmdline; done | grep -F -- '-t 240' ''')
         verify(c,r,'management LAN ready',f'for i in $(seq 1 55); do ip -4 addr show br-lan | grep -F "inet 10.10.10.{index+2}/24" && curl --noproxy "*" -sS -m 2 http://10.10.10.{index+2}/cgi-bin/luci/ | grep -q luci_username && exit 0; sleep 1; done; ip -4 addr; exit 1')
     n=index+1
     verify(c,r,'change settings',f'uci set network.lan.ipaddr=10.10.10.{n+2}/24 && uci commit network && echo "13 4 * * * /bin/true # roll{n}" >>/etc/crontabs/root && echo roll{n} >/etc/config/lucky.daji/fixture && sqlite3 /etc/openlist/data.db "insert into x_setting_items(key,value) values (\x27roll{n}\x27,\x27test\x27);"')
@@ -69,7 +70,7 @@ def exercise(c,r):
 with tempfile.TemporaryDirectory() as tmp:
     disk=Path(tmp)/'system.qcow2'
     for index,size in enumerate(sizes+[0]):
-        browser=index in (0,4)
+        browser=index in (0,4,7)
         log=out/f'rolling-{index}.log'
         result=q.run_guest(image,log,Path('/usr/share/OVMF'),exercise,disk=disk,
                            accelerator='kvm',browser_port=18081 if browser else None,browser_ip=index+2,
