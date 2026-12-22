@@ -66,3 +66,25 @@ static int candidate(void) {
     printf("%llu\n",(unsigned long long)free_bytes);
     return 0;
 }
+
+// Compare stage2's output before writing any backup or changing the GRUB menu.
+// A per-partition write leaves a different MBR/GPT, so compare just both partitions.
+static int readback(const char *disk,int partitions) {
+    int fd=open(disk,O_RDONLY);
+    require(fd>=0);
+    static byte image[131072],actual[131072];
+    u64 start=partitions?512*512:0;
+    u64 end=partitions?3146240ULL*512:3146303ULL*512;
+    skip_image(start);
+    for(u64 pos=start;pos<end;) {
+        size_t n=end-pos<sizeof image?end-pos:sizeof image;
+        consume(image,n);
+        read_at(fd,actual,n,pos);
+        require(!memcmp(image,actual,n));
+        pos+=n;
+    }
+    if(partitions) skip_image(63*512);
+    require(getchar()==EOF && !ferror(stdin));
+    close(fd);
+    return 0;
+}

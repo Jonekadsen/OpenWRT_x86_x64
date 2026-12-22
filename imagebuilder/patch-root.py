@@ -76,3 +76,14 @@ patch('lib/preinit/80_mount_root','\t\tsync\n\t}', '''        sync
         fi
     }
     mount --bind /boot/boot /boot || pve_restore_stop''')
+
+# get_image_dd filters stderr with grep; its exit status cannot certify the disk.
+patch('lib/upgrade/platform.sh',"RAMFS_COPY_BIN='grub-bios-setup cmp'",
+      "RAMFS_COPY_BIN='grub-bios-setup cmp /usr/sbin/pve-gpt'")
+whole='get_image_dd "$1" of="/dev/$diskdev" bs=4096 conv=fsync'
+patch('lib/upgrade/platform.sh',whole,whole+'''
+        get_image "$1" | /usr/sbin/pve-gpt verify-full "/dev/$diskdev" || pve_transfer_stop''')
+patch('lib/upgrade/platform.sh','done < /tmp/partmap.image','''done < /tmp/partmap.image
+    get_image "$1" | /usr/sbin/pve-gpt verify-parts "/dev/$diskdev" || pve_transfer_stop''')
+patch('lib/upgrade/platform.sh','v "Unable to find partition $part device, skipped."','pve_transfer_stop')
+patch('lib/upgrade/platform.sh','partx -a - "/dev/$diskdev"','partx -a - "/dev/$diskdev" || pve_transfer_stop')

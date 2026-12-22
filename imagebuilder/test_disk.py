@@ -108,6 +108,26 @@ class Disk(unittest.TestCase):
                 f.write(b'\xff'*(16384*4))
         self.assertNotEqual(check().returncode,0)
 
+    def test_stage2_readback(self):
+        disk=self.layout(start=1049088,end=3146239,tail=3146302)
+        with disk.open('r+b') as f:
+            f.truncate(3146303*512)
+        def check(mode):
+            with disk.open('rb') as f:
+                return subprocess.run([self.root/'gpt','verify-'+mode,copy],stdin=f,capture_output=True).returncode
+        copy=self.root/'written'
+        subprocess.run(['cp','--sparse=always',disk,copy],check=True)
+        self.assertEqual(check('full'),0)
+        with copy.open('r+b') as f:
+            f.seek(520)
+            f.write(b'X')
+        self.assertNotEqual(check('full'),0)
+        self.assertEqual(check('parts'),0)
+        with copy.open('r+b') as f:
+            f.seek(1049088*512+8192)
+            f.write(b'X')
+        self.assertNotEqual(check('parts'),0)
+
     def historical(self):
         disk=self.layout(tail=2163232)
         with disk.open('r+b') as f:

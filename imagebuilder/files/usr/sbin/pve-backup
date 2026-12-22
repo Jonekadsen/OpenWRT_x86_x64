@@ -98,7 +98,7 @@ dbcheck "$work/test$db"
 stopped
 hash=$(digest "$archive")
 [ "${#hash}" = 64 ] || die SHA256
-echo "Verified backup bytes=$bytes expanded=$expanded SHA256=$hash"
+echo "Verified backup bytes=$bytes expanded=$expanded SHA256=$hash" | tee /dev/console
 if [ -n "$dev" ]; then
     name=${work##*/}
     uuid=$(blkid -c /dev/null -s UUID -o value "$dev")

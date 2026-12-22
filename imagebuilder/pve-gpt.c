@@ -133,6 +133,8 @@ static u64 capacity(int fd) {
 }
 #include "pve-image.h"
 int main(int argc,char **argv) {
+    if(argc==3 && !strcmp(argv[1],"verify-full")) return readback(argv[2],0);
+    if(argc==3 && !strcmp(argv[1],"verify-parts")) return readback(argv[2],1);
     if(argc==2 && !strcmp(argv[1],"candidate")) return candidate();
     require(argc==5);
     int apply=!strcmp(argv[1],"apply");
