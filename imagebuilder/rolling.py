@@ -31,7 +31,7 @@ def exercise(c,r):
     verify(c,r,'ready','for n in $(seq 1 75); do test "$(readlink /overlay/.fs_state)" = 2 && pidof dnsmasq && pidof lucky && pidof dropbear && pidof uhttpd && exit 0; sleep 1; done; exit 1')
     verify(c,r,'GPT and F2FS','pve-disk plan | grep "GPT_backup=4194303 .*write=0" && test ! -e /boot/pve.busy && test ! -e /boot/pve.restore && grep -q " /overlay f2fs " /proc/mounts')
     if index:
-        verify(c,r,'previous records',f'sha256sum -c /etc/rolling.sums && grep -q roll{index} /etc/crontabs/root && test "$(uci get network.lan.ipaddr)" = 10.10.10.{index+2} && test "$(uci get luci.main.mediaurlbase)" = /luci-static/argon && test "$(uci get openclash.config.enable)" = 0')
+        verify(c,r,'previous records',f'sha256sum -c /etc/rolling.sums && grep -q roll{index} /etc/crontabs/root && test "$(uci get network.lan.ipaddr)" = 10.10.10.{index+2}/24 && test "$(uci get luci.main.mediaurlbase)" = /luci-static/argon && test "$(uci get openclash.config.enable)" = 0')
         verify(c,r,'SQLite',f'test "$(sqlite3 /etc/openlist/data.db "pragma quick_check;pragma integrity_check;pragma foreign_key_check;select count(*) from x_users;select count(*) from x_storages;select count(*) from x_setting_items;")" = "$(printf "ok\\nok\\n1\\n2\\n{index}")"')
     if index==len(sizes):
         c.sendline('poweroff')
@@ -46,7 +46,7 @@ def exercise(c,r):
     if browser:
         verify(c,r,'management LAN ready',f'for i in $(seq 1 55); do ip -4 addr show br-lan | grep -F "inet 10.10.10.{index+2}/24" && curl --noproxy "*" -sS -m 2 http://10.10.10.{index+2}/cgi-bin/luci/ | grep -q luci_username && exit 0; sleep 1; done; ip -4 addr; exit 1')
     n=index+1
-    verify(c,r,'change settings',f'uci set network.lan.ipaddr=10.10.10.{n+2} && uci commit network && echo "13 4 * * * /bin/true # roll{n}" >>/etc/crontabs/root && echo roll{n} >/etc/config/lucky.daji/fixture && sqlite3 /etc/openlist/data.db "insert into x_setting_items(key,value) values (\x27roll{n}\x27,\x27test\x27);"')
+    verify(c,r,'change settings',f'uci set network.lan.ipaddr=10.10.10.{n+2}/24 && uci commit network && echo "13 4 * * * /bin/true # roll{n}" >>/etc/crontabs/root && echo roll{n} >/etc/config/lucky.daji/fixture && sqlite3 /etc/openlist/data.db "insert into x_setting_items(key,value) values (\x27roll{n}\x27,\x27test\x27);"')
     length=60452391 if sizes[index]==58 else sizes[index]*1048576
     verify(c,r,'random data',f'head -c {length} /dev/urandom >/etc/openclash/roll.bin && test "$(wc -c </etc/openclash/roll.bin)" = {length} && sha256sum /etc/openclash/roll.bin /etc/config/lucky.daji/fixture >/etc/rolling.sums && sync')
     if browser:
