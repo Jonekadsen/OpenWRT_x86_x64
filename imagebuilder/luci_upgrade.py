@@ -17,17 +17,21 @@ def upload(port, firmware, expected, log):
             if login.count():
                 login.fill('test-vm-only-43')
                 login.press('Enter')
-            flash = page.locator('[id$=".sysupgrade"] button, button[id$=".sysupgrade"], input[id$=".sysupgrade"]').first
+            flash = page.get_by_text('Flash image...', exact=True).first
             flash.click()
+            log.with_suffix('.stage').write_text('opened upload dialog')
             page.locator('#modal_overlay input[type=file]').set_input_files(str(firmware))
+            log.with_suffix('.stage').write_text('selected image')
             modal = page.locator('#modal_overlay .modal')
             modal.locator('button.cbi-button-action:visible').first.click()
+            log.with_suffix('.stage').write_text('upload requested')
             modal.get_by_text(expected, exact=False).first.wait_for(timeout=240000)
             keep = modal.locator('input[type=checkbox]').first
             if not keep.is_checked() or keep.is_disabled() or modal.locator('.danger').count():
                 raise ValueError('Unsafe LuCI firmware confirmation')
             modal.locator('button.important').click()
-            modal.get_by_text('Flashing',exact=False).first.wait_for(timeout=30000)
+            log.with_suffix('.stage').write_text('confirmed SHA256, keep and upgrade')
+            modal.get_by_text('Flashing…',exact=True).first.wait_for(timeout=30000)
             page.wait_for_timeout(5000)
         finally:
             log.write_text(page.locator('body').inner_text()[-3500:])
