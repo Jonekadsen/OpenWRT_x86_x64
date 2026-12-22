@@ -151,6 +151,20 @@ def publish(repo):
         report = read(folder / name)
         require(set(report['checks'].values()) == {'pass'}, name)
     require(report['target_sha256'] == sha, 'Upgrade tested a different image')
+    rolling=read(folder/'rolling.json')
+    require(rolling['target']==sha and set(rolling['cases'])=={'1','8','24','32','60','128','256','0'}, 'Rolling coverage')
+    for size,checks in rolling['cases'].items():
+        require(set(checks.values())=={'pass'} and ('upgrade' if size!='0' else 'SQLite') in checks,'Rolling upgrade '+size)
+    history=read(folder/'history.json')
+    require(history['target']==sha and history['cases']['release-new']['restored']=='pass','Missing release upgrade')
+    current=json.loads(gh('api',f'repos/{repo}/releases/latest'))
+    require(any(a['id']==history['sources']['release'][0] and a['digest']=='sha256:'+history['sources']['release'][1]
+                for a in current['assets']), 'Release changed after test')
+    ui=read(folder/'openclash-ui.json')
+    require(set(ui)=={'375','768','769','1024','1440'} and all(
+        row['before']==row['after'] if int(width)<769 else
+        row['after']['visible'] and row['after']['layout']=='center' and abs(row['after']['offset'])<=1
+        for width,row in ui.items()), 'OpenClash controls')
     delta = read(folder / 'migration-diff.json')
     for key in ('missing_required','unexpected_explicit_removals','downgraded'):
         require(not delta[key], 'Review required: ' + key)

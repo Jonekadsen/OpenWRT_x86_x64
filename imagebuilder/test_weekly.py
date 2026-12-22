@@ -84,6 +84,9 @@ class WeeklyTests(unittest.TestCase):
                 'provenance':dict(run='1',images=dict(raw_image=sha,qemu_image=disk),firmware_commit='commit'),
                 'qemu-results':dict(checks=dict(boot='pass')),
                 'reference-upgrade':dict(checks=dict(upgrade='pass'),target_sha256=sha),
+                'rolling':dict(target=sha,cases={str(i):{'upgrade' if i else 'SQLite':'pass'} for i in (1,8,24,32,60,128,256,0)}),
+                'history':dict(target=sha,sources={'release':[42,'old']},cases={'release-new':{'restored':'pass'}}),
+                'openclash-ui':{str(i):dict(before={},after={} if i<769 else dict(visible=True,layout='center',offset=0)) for i in (375,768,769,1024,1440)},
                 'plugins-lock':dict(lucky=dict(release_url='https://release.66666.host/v3.10.0/')),
                 'reboot':dict(qcow2_sha256=disk,checks={'kvm-0':{'cold':'pass','warm 1':'pass',
                     'warm 2':'pass','warm 3':'pass'},'kvm-1':{'cold':'pass'},'kvm-2':{'cold':'pass'}}),
@@ -95,6 +98,8 @@ class WeeklyTests(unittest.TestCase):
             (folder/'build-completed-at.txt').write_text('2026-12-20T10:29:31Z')
             uploaded = []
             def api(*args):
+                if args[:2] == ('api','repos/owner/repo/releases/latest'):
+                    return json.dumps({'assets':[dict(id=42,digest='sha256:old')]})
                 if args[:2] == ('release','create'):
                     self.assertEqual(args[2], '2026年12月20日')
                     self.assertEqual(args[args.index('--title') + 1], args[2])

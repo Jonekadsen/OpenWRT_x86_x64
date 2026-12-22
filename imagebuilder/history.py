@@ -1,0 +1,98 @@
+"""Real, pinned historical sources plus the repository's latest release. No live VM access."""
+import base64
+import gzip
+import importlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+from build import checksum, fail_unless, run
+
+q=importlib.import_module('qemu-smoke')
+out=Path(sys.argv[1]).resolve()
+fw,=out.glob('*.img.gz')
+target=checksum(fw)
+helper=Path(__file__).parent/'files/usr/sbin/pve-backup'
+encoded=base64.b64encode(gzip.compress(helper.read_bytes())).decode()
+sources={
+    'phase3': (17349065752,'7f44d0bf798e17ae8f6d3053576877eb21dbf33e7572cb75ee5475ab0d03882b'),
+    'phase4': (17373266613,'313abdb01e4dca783f704800584ea52e507e7171452bcaf18e7b0aa551375ab8'),
+    'phase41': (17412111033,'74336e292f390e2c4fbff1001bd7829d4adc4023987aad80f2e89646a3670ea0'),
+    'final': (17467638877,'3abda975e9b5b0b1a056f03960ef3bc1ec2676b6cf42c242f8515cb387d2a2d9'),
+    'hotfix': (17491328668,'622bb7587abeba71f7dc4ed90b4f3d67e91b01e2515af24f2c684dded442626f'),
+}
+cache=Path(sys.argv[2]).resolve()
+if sys.argv[3]=='fetch':
+    cache.mkdir(exist_ok=True)
+    api=['gh','api']
+    repo='repos/'+os.environ['GITHUB_REPOSITORY']
+    latest=json.loads(subprocess.check_output(api+[repo+'/releases/latest']))
+    asset,=[a for a in latest['assets'] if a['name'].endswith('combined-efi.img.gz')]
+    sources['release']=(asset['id'],asset['digest'].split(':')[1])
+    if os.getenv('WEEKLY')=='true':
+        sources={'release':sources['release']}
+    for name,(id,digest) in sources.items():
+        dest=cache/(name+'.gz')
+        if name=='release':
+            with dest.open('wb') as f:
+                subprocess.run(api+['-H','Accept: application/octet-stream',repo+f'/releases/assets/{id}'],stdout=f,check=True)
+        else:
+            with tempfile.TemporaryFile() as tmp:
+                subprocess.run(api+[repo+f'/actions/artifacts/{id}/zip'],stdout=tmp,check=True)
+                with zipfile.ZipFile(tmp) as archive, archive.open(fw.name) as src, dest.open('wb') as dst:
+                    shutil.copyfileobj(src,dst)
+        fail_unless(checksum(dest)==digest,name)
+    (cache/'sources.json').write_text(json.dumps(sources))
+    sys.exit(0)
+
+sources=json.loads((cache/'sources.json').read_text())
+report=dict(target=target,helper=checksum(helper),sources=sources,cases={})
+def verify(c,r,key,cmd):
+    q.check(c,r,key,cmd)
+    fail_unless(r[key]=='pass',key)
+
+def exercise(c,r):
+    q.boot(c)
+    verify(c,r,'ready','for n in $(seq 1 60); do test "$(readlink /overlay/.fs_state)" = 2 && pidof dropbear && pidof dnsmasq && exit 0; sleep 1; done; exit 1')
+    if before:
+        for i in range(0,len(encoded),340):
+            verify(c,r,'transfer helper',f'echo {encoded[i:i+340]} >>/tmp/helper64')
+        verify(c,r,'verify helper',f'base64 -d /tmp/helper64 | gzip -dc >/tmp/helper && echo "{checksum(helper)}  /tmp/helper" | sha256sum -c')
+        verify(c,r,'seed','mkdir -p /etc/openclash /etc/config/lucky.daji && echo keep >/etc/config/lucky.daji/test42 && dd if=/dev/urandom of=/etc/openclash/history.bin bs=1M count=60 && sha256sum /etc/openclash/history.bin /etc/config/lucky.daji/test42 >/etc/hsums && printf "/etc/hsums\\n/etc/openclash/history.bin\\n/etc/config/lucky.daji/test42\\n" >>/etc/sysupgrade.conf && uci set openclash.config.enable=0 && uci commit openclash')
+        verify(c,r,'read image',f'head -c {fw.stat().st_size} /dev/vdb >/tmp/fw.img.gz && echo "{target}  /tmp/fw.img.gz" | sha256sum -c')
+        c.sendline(f'sh /tmp/helper --legacy /tmp/fw.img.gz {target}')
+        fail_unless(c.expect(['Upgrade completed',r'root@[^:]+:~# '],timeout=360)==0,'legacy migration')
+        c.expect(q.pexpect.EOF,timeout=120)
+        r['upgrade']='pass'
+    else:
+        verify(c,r,'restored','sha256sum -c /etc/hsums && test "$(uci get openclash.config.enable)" = 0 && pve-disk plan | grep "GPT_backup=4194303 .*write=0" && test ! -e /boot/pve.restore && test ! -e /boot/pve.busy')
+        c.sendline('poweroff')
+        c.expect(q.pexpect.EOF,timeout=120)
+
+for name,(_,digest) in sources.items():
+    with tempfile.TemporaryDirectory() as tmp:
+        src=cache/(name+'.gz')
+        fail_unless(checksum(src)==digest,name)
+        d=Path(tmp)
+        disk=d/'guest.qcow2'
+        vault=d/'vault'
+        with gzip.open(src) as f,(d/'raw').open('wb') as dst:
+            shutil.copyfileobj(f,dst)
+        run('qemu-img','convert','-O','qcow2',d/'raw',disk)
+        run('qemu-img','resize',disk,'2G')
+        run('truncate','-s','1G',vault)
+        run('mkfs.ext4','-q','-F','-L','PVE-XFER',vault)
+        for before in [True,False]:
+            key=name+('-old' if before else '-new')
+            result=q.run_guest(disk,out/f'history-{key}.log',Path('/usr/share/OVMF'),exercise,disk=disk,
+                               vault=vault,accelerator='kvm',controller='sata',payload=fw if before else None,no_reboot=before)
+            report['cases'][key]=result
+            (out/'history.json').write_text(json.dumps(report,indent=2))
+            if not result or set(result.values())!={'pass'} or ('upgrade' if before else 'restored') not in result:
+                break
+fail_unless(len(report['cases'])==2*len(sources) and all('restored' in report['cases'].get(n+'-new',{}) and
+            set(report['cases'][n+'-new'].values())=={'pass'} for n in sources),'Historical upgrade matrix')
