@@ -43,6 +43,8 @@ def exercise(c,r):
         for j in range(0,len(data),320):
             verify(c,r,f'database {j}',f'echo {data[j:j+320]} >>/tmp/db64')
         verify(c,r,'import','base64 -d /tmp/db64 | gzip -dc >/etc/openlist/data.db')
+    if browser:
+        verify(c,r,'management LAN ready',f'for i in $(seq 1 55); do ip -4 addr show br-lan | grep -F "inet 10.10.10.{index+2}/24" && curl --noproxy "*" -sS -m 2 http://10.10.10.{index+2}/cgi-bin/luci/ | grep -q luci_username && exit 0; sleep 1; done; ip -4 addr; exit 1')
     n=index+1
     verify(c,r,'change settings',f'uci set network.lan.ipaddr=10.10.10.{n+2} && uci commit network && echo "13 4 * * * /bin/true # roll{n}" >>/etc/crontabs/root && echo roll{n} >/etc/config/lucky.daji/fixture && sqlite3 /etc/openlist/data.db "insert into x_setting_items(key,value) values (\x27roll{n}\x27,\x27test\x27);"')
     length=60452391 if sizes[index]==58 else sizes[index]*1048576

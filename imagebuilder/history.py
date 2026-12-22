@@ -77,6 +77,7 @@ def exercise(c,r):
         if name=='phase42' and detached:
             c.sendline('reboot')
             q.boot(c)
+            verify(c,r,'warm services','for i in $(seq 1 45); do pidof dnsmasq && pidof dropbear && pidof lucky && exit 0; sleep 1; done; exit 1')
             verify(c,r,'warm','sha256sum -c /etc/hsums && pve-disk plan | grep "write=0" && pidof procd')
         c.sendline('poweroff')
         c.expect(q.pexpect.EOF,timeout=120)
@@ -102,5 +103,9 @@ for name,(_,digest) in sources.items():
             (out/'history.json').write_text(json.dumps(report,indent=2))
             if not result or set(result.values())!={'pass'} or ('upgrade' if before else 'restored') not in result:
                 break
+if 'phase42' in sources:
+    detached=report['cases'].get('phase42-detached',{})
+    fail_unless({'ready','restored','warm'}<=detached.keys() and set(detached.values())=={'pass'},
+                'Detached cold and warm boot failed')
 fail_unless(len(report['cases'])==2*len(sources)+int("phase42" in sources) and all('restored' in report['cases'].get(n+'-new',{}) and
             set(report['cases'][n+'-new'].values())=={'pass'} for n in sources),'Historical upgrade matrix')

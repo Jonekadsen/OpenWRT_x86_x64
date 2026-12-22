@@ -1,6 +1,6 @@
 """Drive the actual LuCI sysupgrade dialog on the disposable KVM guest only."""
 import shutil
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, Error
 
 
 def upload(port, firmware, expected, log):
@@ -12,7 +12,16 @@ def upload(port, firmware, expected, log):
         page = browser.new_page()
         page.set_default_timeout(120000)
         try:
-            page.goto(f'http://127.0.0.1:{port}/cgi-bin/luci/admin/system/flash')
+            # Retry only the idempotent login page GET while uhttpd settles.
+            for attempt in range(6):
+                try:
+                    page.goto(f'http://127.0.0.1:{port}/cgi-bin/luci/admin/system/flash',timeout=12000)
+                    page.locator('input[name=luci_password]').wait_for(timeout=4000)
+                    break
+                except Error:
+                    if attempt==5:
+                        raise
+                    page.wait_for_timeout(2000)
             login = page.locator('input[name=luci_password]')
             if login.count():
                 login.fill('test-vm-only-43')

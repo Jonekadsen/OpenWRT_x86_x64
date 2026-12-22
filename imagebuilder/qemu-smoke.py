@@ -22,6 +22,15 @@ def boot(console):
     console.expect(r'root@[^:\r\n]+:[^\r\n]*# ', timeout=60)
 
 
+    # Kernel chatter around the first prompt can drop UART input. Retry only
+    # this side-effect-free handshake, never an actual test or flash command.
+    for attempt in range(3):
+        console.sendline("        printf 'PVE%sOK\\n' SERIAL")
+        if console.expect(['PVESERIALOK',pexpect.TIMEOUT],timeout=4)==0:
+            return
+    raise ValueError('No reliable serial command echo')
+
+
 # Kernel messages may immediately follow the marker on the same serial line.
 # The echoed printf template contains %s, never a numeric status.
 STATUS = r'__QEMU_(\d+)__'
