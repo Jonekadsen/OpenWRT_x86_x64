@@ -84,6 +84,8 @@ def metrics(ib, output, disk, raw, current):
     with disk.open('rb') as f:
         f.seek(1024+160)
         start, = struct.unpack('<Q', f.read(8))
+    import native_ui
+    native_ui.verify(ib.parent/"downloads/openclash-source.tar.gz", PLUGINS["openclash"], disk, start*512, output, report["img_sha256"])
     listing = subprocess.check_output(['unsquashfs', '-offset', str(start*512), '-ls', disk],text=True).splitlines()
     fail_unless(not any('advanced-reboot' in path.lower() or 'advanced_reboot' in path.lower()
                         for path in listing), 'Advanced Reboot files in SquashFS')

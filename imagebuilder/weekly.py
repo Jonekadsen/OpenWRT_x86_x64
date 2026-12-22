@@ -161,10 +161,7 @@ def publish(repo):
     require(any(a['id']==history['sources']['release'][0] and a['digest']=='sha256:'+history['sources']['release'][1]
                 for a in current['assets']), 'Release changed after test')
     ui=read(folder/'openclash-ui.json')
-    require(set(ui)=={'375','768','769','1024','1440'} and all(
-        row['before']==row['after'] if int(width)<769 else
-        row['after']['visible'] and row['after']['layout']=='center' and abs(row['after']['offset'])<=1
-        for width,row in ui.items()), 'OpenClash controls')
+    require(ui['image']==sha and ui['files'] and ui['native'] is True,'OpenClash upstream UI')
     delta = read(folder / 'migration-diff.json')
     for key in ('missing_required','unexpected_explicit_removals','downgraded'):
         require(not delta[key], 'Review required: ' + key)

@@ -167,9 +167,6 @@ jobs:
           path: firmware-output/rolling*
           retention-days: 7
 
-      - name: Chromium 验证 ROM 中的 OpenClash 布局
-        if: "!cancelled() && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success')"
-        run: bash imagebuilder/verify-ui.sh "$OUTPUT"
       - name: 校验历史镜像与上一正式版
         id: sources
         if: "!cancelled() && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success') && (inputs.test_reference_upgrade || needs.discover.outputs.changed == 'yes')"

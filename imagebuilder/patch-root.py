@@ -11,15 +11,6 @@ def patch(name, old, new):
         raise ValueError(f'Upstream changed: {name}: {old}')
     p.write_text(s.replace(old, new))
 
-css = 'www/luci-static/resources/openclash/css/oc-client.css'
-html = 'usr/lib/lua/luci/view/openclash/status.htm'
-for name, expected in [(css,'05aadf354ef2dd8ea945dfe163f87efde7cdfc56b430c892bb40c1ab3f8d8439'),
-                       (html,'d97e6295647f1e66a6873b2fc432a624bf7b0577aaa60fe1ab49dea6d2776e99')]:
-    if hashlib.sha256((root/name).read_bytes()).hexdigest()!=expected:
-        raise ValueError('Review OpenClash UI before patching '+name)
-with (root/css).open('a') as f:
-    f.write(Path(__file__).with_name('openclash-center.css').read_text())
-
 patch('sbin/sysupgrade','[ $TEST -eq 1 ] || create_backup_archive "$CONF_TAR" || exit',
       '''if [ "$TEST" != 1 ]; then
         /usr/sbin/pve-backup --stop-services || exit 1
