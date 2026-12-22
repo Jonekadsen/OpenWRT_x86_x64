@@ -259,7 +259,7 @@ jobs:
         if: always()
         run: |
           cp imagebuilder/files/usr/sbin/pve-backup "$OUTPUT/"
-          cp imagebuilder/{accept.sh,boot-probe.sh,MIGRATION.md,RECOVERY.md,TRANSLATIONS.md,PACKAGE-DIFF.md,PHASE4.md,DISK.md} "$OUTPUT/"
+          cp imagebuilder/{accept.sh,boot-probe.sh,PVE.md,MIGRATION.md,RECOVERY.md,TRANSLATIONS.md,PACKAGE-DIFF.md,PHASE4.md,DISK.md} "$OUTPUT/"
           if [[ -d reports ]]; then
             cp reports/*-update.json imagebuilder/feed-inventory.json.gz "$OUTPUT/"
           fi
@@ -269,6 +269,11 @@ jobs:
           RESULT: ${{ job.status }}
         run: python3 imagebuilder/report.py end
 
+      - name: 汇总本次镜像的磁盘、滚动升级与服务证据
+        if: success() && (inputs.test_reference_upgrade || needs.discover.outputs.changed == 'yes')
+        run: |
+          python3 imagebuilder/disk-report.py "$OUTPUT" > "$OUTPUT/disk-report.json"
+          python3 imagebuilder/acceptance.py "$OUTPUT"
       - name: Package checksums
         if: always() && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success')
         working-directory: firmware-output

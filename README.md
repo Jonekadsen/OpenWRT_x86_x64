@@ -12,6 +12,8 @@
 
 ## PVE 原生精简
 
+> **Phase 4.3 正在验证，尚未发布。** [PVE 单盘部署](imagebuilder/PVE.md) · [迁移前检查](imagebuilder/MIGRATION.md) · [恢复指南](imagebuilder/RECOVERY.md)。请保留现有 SATA0、VirtIO0 和 EFI Disk。
+
 > **Phase 4.2 候选，仅供克隆机验证。** [下载候选](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/51007880405/artifacts/17531416410) · [验收及风险](imagebuilder/TEST-REPORT.md) · [首次迁移](imagebuilder/MIGRATION.md) · [故障恢复](imagebuilder/RECOVERY.md)
 >
 > 上方 Release 是旧版本。旧系统保留大配置升级需使用专用迁移盘和新版助手，不能直接上传到旧 LuCI。

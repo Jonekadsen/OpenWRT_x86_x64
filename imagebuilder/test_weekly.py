@@ -65,7 +65,7 @@ class WeeklyTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 weekly.verify_reboot(dict(qcow2_sha256=sha, checks={}), 'correct')
 
-    def test_two_images_only(self):
+    def test_release_bundle(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,
                 GITHUB_REF='refs/heads/main', GITHUB_RUN_ID='1', GITHUB_SHA='commit'):
             old = os.getcwd()
@@ -78,6 +78,9 @@ class WeeklyTests(unittest.TestCase):
             for p in images:
                 p.write_text(p.name)
             sha, disk = map(weekly.digest, images)
+            extras = [folder/'firmware.manifest']+[folder/k for k in weekly.PUBLIC]
+            for p in extras:
+                p.write_text('fixture')
             for name, value in {
                 'build-info':dict(commit='commit',release='25.12.2',revision='r1-abcdef0',
                                   kernel_abi='6.12.103~abc',qemu_image=images[1].name),
@@ -90,10 +93,13 @@ class WeeklyTests(unittest.TestCase):
                 'plugins-lock':dict(lucky=dict(release_url='https://release.66666.host/v3.10.0/')),
                 'reboot':dict(qcow2_sha256=disk,checks={'kvm-0':{'cold':'pass','warm 1':'pass',
                     'warm 2':'pass','warm 3':'pass'},'kvm-1':{'cold':'pass'},'kvm-2':{'cold':'pass'}}),
-                'pve-static':dict(img_sha256=sha,uncovered=[]),
+                'pve-static':dict(img_sha256=sha,uncovered=[],efi_bytes=512<<20,efi_free_bytes=490<<20),
                 'pve-diff':dict(added=[],missing=[],returned=[]),
                 'migration-diff':dict(missing_required=[],unexpected_explicit_removals=[],downgraded={})
             }.items():
+                if name=='rolling':
+                    for key in ('1','58'):
+                        value['cases'][key]['LuCI SHA256 and keep']='pass'
                 (folder/(name+'.json')).write_text(json.dumps(value))
             (folder/'build-completed-at.txt').write_text('2026-12-20T10:29:31Z')
             uploaded = []
@@ -110,4 +116,4 @@ class WeeklyTests(unittest.TestCase):
             with patch.object(weekly,'gh',api), patch.object(weekly,'validate_inventory'), \
                     patch.object(weekly,'tag_inputs'), patch.object(weekly,'summary'):
                 weekly.publish('owner/repo')
-            self.assertEqual(uploaded,images)
+            self.assertEqual(uploaded,images+extras)

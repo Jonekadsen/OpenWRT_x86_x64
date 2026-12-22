@@ -133,6 +133,11 @@ def verify_reboot(report, qcow_sha):
     require(all(set(row.values()) == {'pass'} for row in report['checks'].values()), 'Boot regression')
 
 
+PUBLIC = ('pve-backup','SHA256SUMS','migration-diff.md','package-compatibility-audit.md',
+          'TEST-REPORT.md','MIGRATION.md','RECOVERY.md','PVE.md','build-info.json',
+          'plugins-lock.json','release-lock.json','disk-report.json','rolling.json','history.json')
+
+
 def publish(repo):
     require(os.environ['GITHUB_REF'] == 'refs/heads/main', 'Only main may publish')
     folder = Path('firmware-output')
@@ -177,9 +182,20 @@ def publish(repo):
     require(qcow.name == info['qemu_image'] and digest(qcow) == trace['images']['qemu_image'],
             'QCOW2 provenance mismatch')
     verify_reboot(read(folder/'reboot.json'), trace['images']['qemu_image'])
-    assets = [image, qcow]
+    require(sum('LuCI SHA256 and keep' in row for row in rolling['cases'].values())>=2,
+            'Native browser upgrades incomplete')
+    require(static.get('efi_bytes')==512<<20 and static.get('efi_free_bytes',0)>=480<<20,
+            'Boot volume not verified')
+    manifest, = folder.glob('*.manifest')
+    assets = [image, qcow, manifest] + [folder/name for name in PUBLIC]
+    require(all(p.is_file() and p.stat().st_size for p in assets),'Release package incomplete')
     completed = (folder / 'build-completed-at.txt').read_text().strip()
     title, notes = release_notes(info, completed)
+    notes += (f'\n[构建记录](https://github.com/{repo}/actions/runs/{run}) · `{info["commit"]}`\n\n'
+              '1. 新装使用 QCOW2 或 IMG.GZ。保留 PVE EFI Disk。\n'
+              '2. 旧布局按 MIGRATION.md 在克隆机使用一次性助手。\n'
+              '3. Phase 4.2 保留 VirtIO0 迁移盘，确认恢复及事务完成、正常关机后才可分离。保留 SATA0 和 EFI Disk。\n'
+              '4. 新布局下使用 LuCI 上传已核对 SHA256 的 IMG.GZ，保留配置。升级前做完整快照。\n')
     tag = title
     # An existing date is never force-pushed or overwritten.
     commit = tag_inputs(folder, tag)
@@ -197,7 +213,7 @@ def publish(repo):
     for path in assets:
         require(hashes.get(path.name) == 'sha256:' + digest(path), 'Published digest mismatch: ' + path.name)
     require(published['tag_name'] == published['name'] == tag, 'Unexpected release date')
-    require(sorted(hashes) == [p.name for p in assets], 'Unexpected assets')
+    require(sorted(hashes) == sorted(p.name for p in assets), 'Unexpected assets')
     summary('已发布并核对附件摘要 ' + published['html_url'])
     if 'GITHUB_OUTPUT' in os.environ:
         with open(os.environ['GITHUB_OUTPUT'], 'a') as stream:
