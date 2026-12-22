@@ -217,6 +217,14 @@ jobs:
           sudo usermod -aG kvm "$USER"
           sg kvm -c 'python3 -u imagebuilder/disk-safety.py "$OUTPUT"/*.qcow2 "$OUTPUT"'
 
+      - name: 保存磁盘验收诊断
+        if: always() && steps.disks.outcome != 'skipped'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: disk-diagnostics
+          path: firmware-output/disk-*
+          retention-days: 7
+
       - name: Boot and test the image in isolated UEFI QEMU
         if: "!cancelled() && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success')"
         run: |

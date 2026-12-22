@@ -42,6 +42,25 @@ def mark(c,r):
     q.check(c,r,'stage','echo F2FS >/boot/pve.busy && sync')
 
 
+def shortage(c,r):
+    q.boot(c)
+    q.check(c,r,'ready','for n in $(seq 1 55); do test "$(readlink /overlay/.fs_state)" = 2 && pidof lucky && pidof dnsmasq && exit 0; sleep 1; done; exit 1')
+    q.check(c,r,'fixture','dd if=/dev/vda bs=512 count=34 2>/dev/null | sha256sum >/tmp/gpt.hash && head -c 35000000 /dev/urandom >/etc/openclash/large.bin && sha256sum /etc/openclash/large.bin >/tmp/data.hash')
+    q.check(c,r,'space refusal','! pve-backup --stop-services >/tmp/rejection 2>&1 && cat /tmp/rejection && grep -Ei "no space|write error|failed to create|verification space" /tmp/rejection && test ! -e /tmp/pve-upgrade/config.tgz')
+    q.check(c,r,'unchanged','sha256sum -c /tmp/data.hash && dd if=/dev/vda bs=512 count=34 2>/dev/null | sha256sum >/tmp/after && cmp /tmp/gpt.hash /tmp/after && pve-disk plan')
+    c.sendline('poweroff')
+    c.expect(q.pexpect.EOF,timeout=120)
+
+
+def services(c,r):
+    q.boot(c)
+    q.check(c,r,'Netdata HTTP','for n in $(seq 1 50); do curl -fsS -m 2 http://127.0.0.1:19999/api/v1/info >/tmp/nd && grep -q version /tmp/nd && exit 0; sleep 1; done; exit 1')
+    q.check(c,r,'Samba daemon','for n in $(seq 1 20); do pidof smbd && exit 0; sleep 1; done; exit 1')
+    q.check(c,r,'LuCI menus and CoreMark','test -x /bin/coremark && for svc in ramfree autoreboot; do test -s /usr/share/luci/menu.d/luci-app-$svc.json && test -s /usr/share/rpcd/acl.d/luci-app-$svc.json || exit 1; done')
+    c.sendline('poweroff')
+    c.expect(q.pexpect.EOF,timeout=120)
+
+
 def attempt(name,callback,**kwargs):
     checks[name]=q.run_guest(image,out/f'disk-{name}.log',ovmf,callback,
                              disk=work/(name+'.qcow2'),accelerator=accel,**kwargs)
@@ -50,6 +69,11 @@ def attempt(name,callback,**kwargs):
 
 with tempfile.TemporaryDirectory() as tmp:
     work=Path(tmp)
+    vault=work/'small.raw'
+    run('truncate','-s','24M',vault)
+    run('mkfs.ext4','-q','-F','-L','PVE-XFER',vault)
+    attempt('shortage',shortage,vault=vault)
+    attempt('services',services)
     reason='ambiguous root'
     attempt('duplicate',refusal,duplicate=True)
     for bus in ['sata','nvme','scsi']:
@@ -87,4 +111,4 @@ with tempfile.TemporaryDirectory() as tmp:
         attempt(name,fault)
     (work/'snapshot.qcow2').rename(work/'rollback.qcow2')
     attempt('rollback',normal)
-fail_unless(len(checks)==17 and all(set(r.values())=={'pass'} for r in checks.values()),'Disk safety matrix')
+fail_unless(len(checks)==19 and all(set(r.values())=={'pass'} for r in checks.values()),'Disk safety matrix')

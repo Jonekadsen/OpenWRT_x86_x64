@@ -8,10 +8,11 @@ case "$action" in
         test -d /rom/etc && test -f /boot/grub/grub.cfg || fail EFI
         grep -q ' /boot vfat ' /proc/mounts || fail FAT
         echo "$action" >/boot/pve-mode.new
+        sync
+        test "$(cat /boot/pve-mode.new)" = "$action" || fail mode
         mv /boot/pve-mode.new /boot/pve-mode
         sync
-        sync
-        test "$(cat "$dir/pve-mode")" = "$action" || fail mode
+        test "$(cat /boot/pve-mode)" = "$action" || fail mode
         echo "Next boot: $action"
         exit ;;
     *) fail "usage: pve-disk [plan|--dry-run|auto|gpt-only|disabled]" ;;

@@ -21,7 +21,7 @@ def report(folder):
                 and qcow == matrix['qcow2'] == safety['qcow2_sha256'], 'Unrelated test image')
     required = {'duplicate','sata','nvme','interrupted','rollback','guard','pending','snapshot','mark'}
     if 'scsi' in safety['checks']:
-        required.update(['scsi','empty','gpt','fs','restore','prepare','verified','full'])
+        required.update(['shortage','services','scsi','empty','gpt','fs','restore','prepare','verified','full'])
     fail_unless(required == safety['checks'].keys(), 'Safety coverage')
     groups = {**cases, **safety['checks'], 'upgrade':upgrade['checks'], 'boot':read('qemu-results')['checks']}
     fail_unless(all(set(results.values()) == {'pass'} for results in groups.values()), 'Test failures')
