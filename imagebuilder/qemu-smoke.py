@@ -14,7 +14,10 @@ from build import HERE, RELEASE, fail_unless, run
 
 
 def boot(console):
-    console.expect(r'Please press Enter to activate this console', timeout=240)
+    result=console.expect([r'Please press Enter to activate this console',
+                           'pve-disk STOP: mount_root blocked','PVE STOP: configuration restore incomplete'], timeout=240)
+    if result:
+        raise ValueError('Preinit refused disk or restore, inspect serial log')
     console.sendline('')
     console.expect(r'root@[^:\r\n]+:[^\r\n]*# ', timeout=60)
 

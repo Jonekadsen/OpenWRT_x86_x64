@@ -27,7 +27,7 @@ patch('sbin/sysupgrade','[ $TEST -eq 1 ] || create_backup_archive "$CONF_TAR" ||
     fi''')
 patch('sbin/sysupgrade','install_bin /sbin/upgraded','''if [ "$SAVE_CONFIG" = 1 ]; then
     gzip -t "$IMAGE" || exit 1
-    gzip -dc "$IMAGE" | head -c 33816576 | strings | grep -q PVE42-TRANSFER-V1-FAT10 || {
+    gzip -dc "$IMAGE" | { head -c 33816576; cat >/dev/null; } | strings | grep -F PVE42-TRANSFER-V1-FAT10 >/dev/null || {
         echo "Unsupported target backup protocol" >&2
         exit 1
     }

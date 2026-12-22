@@ -93,10 +93,10 @@ probe_ready() {
     mkdir -p /tmp/pve-state
     state_loop=$(losetup -f --show -r -o "$1" "$root")
     mount -t f2fs -o ro,norecovery,nosuid,nodev,noexec "$state_loop" /tmp/pve-state
-    state=$(readlink /tmp/pve-state/.fs_state || true)
+    overlay_state=$(readlink /tmp/pve-state/.fs_state || true)
     umount /tmp/pve-state
     losetup -d "$state_loop"
-    test "$state" = 2 || fail "pending Overlay; offline recovery required"
+    test "$overlay_state" = 2 || fail "pending Overlay; offline recovery required"
 }
 if [ "$6" != 0 ]; then probe_ready "$5"; fi
 if [ "$state" != idle ]; then
