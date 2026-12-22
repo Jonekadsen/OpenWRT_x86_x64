@@ -30,7 +30,7 @@ def boot(c, r, size, prefix=''):
            'for n in $(seq 1 50); do test "$(readlink /overlay/.fs_state)" = 2 && pidof dnsmasq && pidof dropbear && pidof lucky && '
            'ip link show br-lan && test -f /etc/config/network && exit 0; sleep 1; done; exit 1')
     verify(c,r,prefix+'capacity',
-           f'pve-disk plan && test "$(cat /sys/class/block/vda2/size)" = {size*2097152-68096} && '
+           f'pve-disk plan && test "$(cat /sys/class/block/vda2/size)" = {size*2097152-1051136} && '
            'test -d /sys/firmware/efi && grep -q " /overlay f2fs " /proc/mounts && '
            rf'df -k /overlay | awk "END{{exit !(\$2 > {(size-0.8)*900000:.0f})}}"')
     verify(c,r,prefix+'idempotent',
@@ -130,8 +130,8 @@ def policy_test(tmp):
         r['poweroff']='pass'
 
     for i,(mode,expected,backup) in enumerate([
-            ('disabled',4126208,4194303), ('gpt-only',4126208,4194303),
-            ('auto',4126208,8388607), ('auto',8320512,8388607)]):
+            ('disabled',3143168,4194303), ('gpt-only',3143168,4194303),
+            ('auto',3143168,8388607), ('auto',7337472,8388607)]):
         if i==1:
             run('qemu-img','resize',disk,'4G')
         tag=f'policy-{i}'

@@ -30,7 +30,7 @@ disk=/dev/${parent##*/}
 root=/dev/${path##*/}
 case "$parent" in */usb*|*/virtual/*) fail bus ;; esac
 case "${parent##*/}" in sd[a-z]*|vd[a-z]*|nvme[0-9]*n[0-9]*) ;; *) fail disk ;; esac
-test "$(cat "$path/partition")" = 2 && test "$(cat "$path/start")" = 66048 &&
+test "$(cat "$path/partition")" = 2 && test "$(cat "$path/start")" = 1049088 &&
     test "$(cat "$parent/removable")" = 0 && test -b "$root" && test -b "$disk" || fail geometry
 arg=$(tr ' ' '\n' </proc/cmdline | sed -n 's/^root=//p')
 case "$arg" in
@@ -43,7 +43,7 @@ if [ "$action" = preinit ]; then
     for p in "$parent"/*/partition; do
         if [ "$(cat "$p")" = 1 ]; then efi=${p%/*}; fi
     done
-    test "$(cat "$efi/start")" = 512 && test "$(cat "$efi/size")" = 65536 || fail EFI
+    test "$(cat "$efi/start")" = 512 && test "$(cat "$efi/size")" = 1048576 || fail EFI
     mkdir -p /tmp/pve-efi
     mount -t vfat -o ro /dev/"${efi##*/}" /tmp/pve-efi
     trap 'umount /tmp/pve-efi' EXIT
@@ -71,7 +71,7 @@ fi
 plan=$(pve-gpt plan "$disk" "$root" "$mode")
 set -- $plan
 test "$#" = 7 || fail plan
-echo "disk=$disk sectors=$1 GPT_backup=$2 PMBR=CRC-checked root=$root sectors=$3 free=$(($1-34-66048-$3)) target=$4 offset=$5 F2FS_blocks=$6 mode=$mode write=$7"
+echo "disk=$disk sectors=$1 GPT_backup=$2 PMBR=CRC-checked root=$root sectors=$3 free=$(($1-34-1049088-$3)) target=$4 offset=$5 F2FS_blocks=$6 mode=$mode write=$7"
 if [ "$action" != preinit ]; then
     loop=$(awk '$2=="/overlay" && $3=="f2fs"{print $1}' /proc/mounts)
     sys=/sys/class/block/${loop##*/}

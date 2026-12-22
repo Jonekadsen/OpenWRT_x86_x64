@@ -268,6 +268,7 @@ def configure_image(work, ib):
         text = replace_once(text, f'CONFIG_{setting}=y\n', f'# CONFIG_{setting} is not set\n')
     for setting in ('SIGNATURE_CHECK', 'USE_APK', 'KERNEL_IPV6', 'GRUB_EFI_IMAGES', 'ISO_IMAGES'):
         fail_unless(f'CONFIG_{setting}=y\n' in text, f'Missing required ImageBuilder option {setting}')
+    text = replace_once(text, "CONFIG_TARGET_KERNEL_PARTSIZE=32\n", "CONFIG_TARGET_KERNEL_PARTSIZE=512\n")
     config.write_text(text)
     # Clear the upstream formatter's scratch version between package names.
     # This keeps an explicit plugin pin from leaking to following default packages.
@@ -280,7 +281,7 @@ def configure_image(work, ib):
         marker + f'\n\tpython3 "{HERE}/patch-root.py" "$(TARGET_DIR)"'))
     makefile = ib / 'target/linux/x86/image/Makefile'
     grub = makefile.with_name('grub-efi.cfg')
-    grub.write_text(grub.read_text() + '\n# PVE42-TRANSFER-V1-FAT10\n')
+    grub.write_text(grub.read_text() + '\n# PVE43-TRANSFER-V1-FAT480\n')
     old = '\t-$(CP) $(STAGING_DIR_ROOT)/boot/. $@.boot/boot/\n'
     new = '\tif [ -d $(STAGING_DIR_ROOT)/boot ]; then $(CP) $(STAGING_DIR_ROOT)/boot/. $@.boot/boot/; fi\n'
     content = makefile.read_text()

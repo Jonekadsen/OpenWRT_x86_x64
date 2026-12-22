@@ -32,7 +32,7 @@ def report(folder):
         fail_unless(sata['target']==raw and sata['accelerator']=='kvm' and sata['controller']=='sata'
                     and sata['source']=='7f44d0bf798e17ae8f6d3053576877eb21dbf33e7572cb75ee5475ab0d03882b',
                     'Unexpected Phase3 source or target')
-        for stage,peer in [('phase3',2163232),('migrated',4194303),('repeat',2163262),('final',4194303)]:
+        for stage,peer in [('phase3',3146302),('migrated',4194303),('repeat',3146302),('final',4194303)]:
             checks=sata['cases'][stage]
             needed={f'offline GPT peer {peer}', 'cold ready'}
             if stage=='phase3':
@@ -62,14 +62,14 @@ def report(folder):
                 fail_unless({'backup','check image','sysupgrade exit'} <= pre.keys(), 'Upgrade evidence')
             text = (folder/f'disk-{tag}.log').read_text(errors='replace')
             sectors = size*2097152
-            pattern = rf'sectors={sectors} GPT_backup={sectors-1} .*?sectors={sectors-68096} .*?write=0'
+            pattern = rf'sectors={sectors} GPT_backup={sectors-1} .*?sectors={sectors-1051136} .*?write=0'
             fail_unless(re.search(pattern,text), 'No verified GPT geometry '+tag)
             usage = re.findall(r'^/dev/loop\d+\s+(\d+)\s+\d+\s+(\d+)\s+\d+%\s+/overlay',text,re.M)
             fail_unless(usage, 'No df evidence '+tag)
             total, free = map(int,usage[0])
             fail_unless(total>1048576 and free>0, 'Insufficient capacity '+tag)
             rows.append(dict(size_GiB=size,stage=stage,total_KiB=total,free_KiB=free,
-                             backup_lba=sectors-1,root_sectors=sectors-68096,
+                             backup_lba=sectors-1,root_sectors=sectors-1051136,
                              crc_offset_messages=text.count('invalid crc_offset: 0')))
     return dict(commit=info['commit'],img_sha256=raw,qcow2_sha256=qcow,added_bytes=sizes,
                 check_counts={k:len(v) for k,v in groups.items()},measurements=rows)

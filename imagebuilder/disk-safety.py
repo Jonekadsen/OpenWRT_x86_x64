@@ -96,7 +96,7 @@ with tempfile.TemporaryDirectory() as tmp:
         ('restore','echo restoring >/boot/pve.restore','unfinished configuration restore'),
         ('prepare','echo PVE42:prepare >/boot/pve.busy',None),
         ('verified','echo PVE42:verified >/boot/pve.busy',None),
-        ('full','dd if=/dev/zero of=/boot/filler bs=64k count=512 2>/dev/null; test "$(df -k /boot | awk \'END {print $4}\')" -lt 256',None),
+        ('full','dd if=/dev/zero of=/boot/filler bs=64k count=8192 2>/dev/null; test "$(df -k /boot | awk \'END {print $4}\')" -lt 256',None),
     ]:
         run('qemu-img','create','-f','qcow2','-F','qcow2','-b',work/'snapshot.qcow2',work/(name+'.qcow2'))
         def fault(c,r):

@@ -27,7 +27,7 @@ if [ "$1" = --legacy ]; then
     [ "$#" = 3 ] && [ "$(digest "$2")" = "$3" ] || die image
     sysupgrade -T "$2"
     gzip -t "$2"
-    gzip -dc "$2" | { head -c 33816576; cat >/dev/null; } | strings | grep -F PVE42-TRANSFER-V1-FAT10 >/dev/null || die 'unsupported target protocol'
+    gzip -dc "$2" | { head -c 537133056; cat >/dev/null; } | strings | grep -F PVE43-TRANSFER-V1-FAT480 >/dev/null || die 'unsupported target protocol'
 else
     pve-disk plan
 fi
@@ -36,6 +36,10 @@ mkdir -m 700 "$dst" || die 'previous attempt in /tmp/pve-upgrade; inspect it fir
 [ "$(free_k /tmp)" -gt 65536 ] || die tmp
 # Only an explicitly labelled dedicated whole ext4 disk. No partition on the boot drive.
 dev=$(blkid -c /dev/null -t LABEL=PVE-XFER -o device || true)
+if [ "$1" = --legacy ]; then
+    [ -n "$dev" ] || die 'first migration requires PVE-XFER'
+    if command -v pve-disk >/dev/null; then pve-disk plan; fi
+fi
 work=$dst
 if [ -n "$dev" ]; then
     [ -b "$dev" ] && [ ! -e "/sys/class/block/${dev##*/}/partition" ] || die 'ambiguous or partitioned transfer disk'
@@ -115,7 +119,8 @@ if [ -n "$dev" ]; then
     gzip -t "$dst/config.tgz"
     echo "External backup $uuid/$name"
 else
-    [ "$bytes" -le 8388608 ] || die 'attach dedicated PVE-XFER ext4 disk before upgrading'
+    rm -rf "$work/test"
+    [ "$bytes" -le $(((480-16)*1048576)) ] || die 'attach dedicated PVE-XFER ext4 disk before upgrading'
 fi
 sha256sum "$dst/config.tgz"
 if [ "$1" = --legacy ]; then

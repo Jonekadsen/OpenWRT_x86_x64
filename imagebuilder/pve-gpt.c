@@ -67,17 +67,19 @@ static void validate(struct primary *p,struct secondary *s,int fd,u64 last) {
     require(h.sum==crc(p->e,sizeof p->e));
     // Phase 3 ptgen reserved 32 sectors of entries + one header directly
     // after root. Phase 4 complete_gpt moved both to the padded image EOF.
-    const u64 base_end=66048ULL+1024*2048-1;
-    int legacy=h.peer==base_end+33;
-    require((legacy || h.peer>=2163262) && h.peer<=last);
+    const u64 start=p->e[1].start;
+    require(start==66048 || start==1049088);
+    const u64 base_end=start+1024*2048-1;
+    int legacy=start==66048 && h.peer==base_end+33;
+    require((legacy || h.peer>=base_end+63) && h.peer<=last);
     require(h.last==h.peer-33);
     const byte linux_type[]={0xaf,0x3d,0xc6,0x0f,0x83,0x84,0x72,0x47,0x8e,0x79,0x3d,0x69,0xd8,0x47,0x7d,0xe4};
     const byte bios[]={0x48,0x61,0x68,0x21,0x49,0x64,0x6f,0x6e,0x74,0x4e,0x65,0x65,0x64,0x45,0x46,0x49};
     struct entry *e=p->e;
     require(!memcmp(e[0].type,linux_type,16) && !memcmp(e[1].type,linux_type,16) &&
             !memcmp(e[127].type,bios,16) && zero(e+2,125*128) &&
-            e[127].start==34 && e[127].end==511 && e[0].start==512 && e[0].end==66047 &&
-            e[1].start==66048 && e[1].end>=base_end && e[1].end<=h.last &&
+            e[127].start==34 && e[127].end==511 && e[0].start==512 && e[0].end==start-1 &&
+            e[1].end>=base_end && e[1].end<=h.last &&
             !zero(e[1].id,16) && memcmp(e[0].id,e[1].id,16));
     read_at(fd,s,sizeof *s,(h.peer-32)*512);
     int blank=legacy && zero(s,sizeof *s);
@@ -155,7 +157,7 @@ int main(int argc,char **argv) {
     struct secondary s,tail;
     read_at(fd,&p,sizeof p,0);
     validate(&p,&s,fd,last);
-    u64 end=p.e[1].end, current=(end+1-66048)*512;
+    u64 start=p.e[1].start, end=p.e[1].end, current=(end+1-start)*512;
     require(current==capacity(root));
     byte sb[8192];
     read_at(root,sb,sizeof sb,0);
@@ -195,6 +197,14 @@ int main(int argc,char **argv) {
         if(!zero(&tail,sizeof tail)) {
             struct primary old=p;
             old.h.peer=last; old.h.last=last-33;
+            // A verified legacy secondary may survive a complete 32 -> 512 MiB rewrite.
+            // Match all GUIDs, types, padding, CRCs and the previous aligned end.
+            if(start==1049088 && tail.e[1].start==66048) {
+                require(end==start+2097152-1 && old.h.peer==last);
+                require(tail.e[1].end==(last-32)/2048*2048-1);
+                old.e[0].end=66047;
+                old.e[1].start=66048;
+            }
             old.e[1].end=tail.e[1].end;
             old.h.sum=crc(old.e,sizeof old.e);
             struct header expected=mirror(old.h);
@@ -204,7 +214,7 @@ int main(int argc,char **argv) {
     }
     printf("%llu %llu %llu %llu %llu %llu %d\n",(unsigned long long)(last+1),
            (unsigned long long)p.h.peer,(unsigned long long)(current/512),
-           (unsigned long long)(target+1-66048),(unsigned long long)offset,
+           (unsigned long long)(target+1-start),(unsigned long long)offset,
            (unsigned long long)blocks,change);
     if(!apply || !change) return 0;
 #ifdef FIXTURE
@@ -233,7 +243,7 @@ int main(int argc,char **argv) {
     read_at(fd,&p,sizeof p,0);
     validate(&p,&s,fd,last);
     if(target!=end) {
-        struct blkpg_partition b={.pno=2,.start=66048LL*512,.length=(target+1-66048)*512};
+        struct blkpg_partition b={.pno=2,.start=start*512,.length=(target+1-start)*512};
         struct blkpg_ioctl_arg a={.op=BLKPG_RESIZE_PARTITION,.datalen=sizeof b,.data=&b};
         require(!ioctl(fd,BLKPG,&a) && capacity(root)==(u64)b.length);
     }

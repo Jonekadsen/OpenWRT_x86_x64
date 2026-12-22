@@ -44,9 +44,9 @@ def inspect(raw, peer, factory=False):
                         struct.unpack_from('<4Q',h,24)==(a,b,34,peer-33) and
                         struct.unpack_from('<QIII',h,72)==(t,128,128,zlib.crc32(e)) and
                         e==entries and h[56:72]==primary[56:72], 'GPT header or array')
-        fail_unless(struct.unpack_from('<QQ',entries,160)==(66048,4192255 if peer==last else 2163199),'root')
+        fail_unless(struct.unpack_from('<QQ',entries,160)==((66048,2163199) if factory else (1049088,4192255 if peer==last else 3146239)),'root')
         print('SATA verified peer',peer,'last',last,'CRC',primary[16:20].hex(),flush=True)
-        return primary[56:72]+entries[:168]+entries[176:]
+        return primary[56:72]+entries[:40]+entries[48:160]+entries[176:]
 
 
 def check(c,r,key,cmd):
@@ -58,7 +58,7 @@ def start(c,r,prefix):
     q.boot(c)
     check(c,r,prefix+'ready','for n in $(seq 1 80); do test "$(readlink /overlay/.fs_state)" = 2 && pidof dnsmasq && pidof dropbear && pidof lucky && exit 0; sleep 1; done; exit 1')
     if stage!='phase3':
-        check(c,r,prefix+'capacity','test "$(cat /sys/class/block/sda2/size)" = 4126208 && grep -q " /overlay f2fs " /proc/mounts && pve-disk plan | grep "GPT_backup=4194303 .*write=0"')
+        check(c,r,prefix+'capacity','test "$(cat /sys/class/block/sda2/size)" = 3143168 && grep -q " /overlay f2fs " /proc/mounts && pve-disk plan | grep "GPT_backup=4194303 .*write=0"')
         check(c,r,prefix+'data','sha256sum -c /etc/pve-sums && test "$(uci get openclash.config.enable)" = 0 && test "$(sqlite3 /etc/openlist/data.db "pragma integrity_check;select count(*) from x_storages;")" = "$(printf "ok\\n2")"')
         check(c,r,prefix+'modules','for m in e1000e i40e igc mlx4_core mlx4_en mlx5_core r8101 r8125 r8126 r8168 tg3; do test ! -d /sys/module/$m || exit 1; done; test -z "$(find /overlay/upper/lib/modules -type c 2>/dev/null)" && test -d /sys/module/igb')
 
@@ -112,11 +112,11 @@ with tempfile.TemporaryDirectory() as folder:
         report['cases'][stage]=result
         fail_unless(result and set(result.values())=={'pass'} and ('upgrade' if upgrade else 'warm modules') in result,stage)
         run('qemu-img','convert','-O','raw',disk,raw)
-        peer={'phase3':2163232,'migrated':4194303,'repeat':2163262,'final':4194303}[stage]
+        peer={'phase3':3146302,'migrated':4194303,'repeat':3146302,'final':4194303}[stage]
         fail_unless(inspect(raw,peer)==identity,'Partition identity changed')
         result[f'offline GPT peer {peer}']='pass'
         if stage=='phase3':
-            # Before first boot of the candidate the old peer MUST still be
+            # Before first boot of the candidate the new peer MUST still be
             # present with a valid, matching secondary. Exercise the inverse
             # on a separate copy with foreign data in the destination GPT.
             with raw.open('r+b') as f:
@@ -134,7 +134,7 @@ with tempfile.TemporaryDirectory() as folder:
             checkraw=root/'check.raw'
             run('qemu-img','convert','-O','raw',broken,checkraw)
             with raw.open('rb') as a, checkraw.open('rb') as b:
-                for sector,count in [(0,34),(2163200,33),(4194271,33)]:
+                for sector,count in [(0,34),(3146240,33),(4194271,33)]:
                     a.seek(sector*512)
                     b.seek(sector*512)
                     fail_unless(a.read(count*512)==b.read(count*512),'GPT modified on refusal')

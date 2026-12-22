@@ -41,28 +41,41 @@ def layout(disk):
                     backup_lba=last, pmbr_sectors=last, unused_on_2GiB=2**31-size)
 
 
-def fat_budget(disk):
+def fat_budget(disk, sectors=65536):
     with disk.open('rb') as f:
         f.seek(512*512)
-        volume=f.read(65536*512)
+        volume=f.read(sectors*512)
     sector,cluster,reserved,copies,roots,total=struct.unpack_from('<HBHBHH',volume,11)
     total=total or struct.unpack_from('<I',volume,32)[0]
     fat,=struct.unpack_from('<H',volume,22)
-    fail_unless(sector==512 and 0<total<=65536 and cluster>0 and copies>=1 and fat>0,'EFI BPB')
+    wide=not fat
+    if wide:
+        fat,=struct.unpack_from('<I',volume,36)
+    fail_unless(sector==512 and total==sectors and cluster>0 and copies==2 and fat>0,'EFI BPB')
     clusters=(total-reserved-copies*fat-(roots*32+511)//512)//cluster
-    fail_unless(4085<=clusters<65525 and (clusters+2)*2<=fat*sector,'Expected FAT16')
+    width=4 if wide else 2
+    fail_unless((clusters>=65525 if wide else 4085<=clusters<65525) and (clusters+2)*width<=fat*sector,'FAT bounds')
     table=volume[reserved*sector:(reserved+fat)*sector]
     for i in range(1,copies):
         first=(reserved+i*fat)*sector
         fail_unless(volume[first:first+fat*sector]==table,'EFI FAT copies differ')
-    free=struct.unpack_from(f'<{clusters}H',table,4).count(0)*cluster*sector
+    free=struct.unpack_from(f'<{clusters}'+('I' if wide else 'H'),table,2*width).count(0)*cluster*sector
+    if sectors==1048576:
+        fail_unless(free>=480*1024*1024 and b'PVE43-TRANSFER-V1-FAT480' in volume,'Phase 4.3 EFI budget')
+        return free
     fail_unless(free>=10*1024*1024 and b'PVE42-TRANSFER-V1-FAT10' in volume, 'EFI capacity or transfer protocol')
     return free
 
 
 def metrics(ib, output, disk, raw, current):
     report = layout(disk)
-    report["efi_free_bytes"]=fat_budget(disk)
+    with disk.open('rb') as stream:
+        stream.seek(1024)
+        entries=stream.read(256)
+        fail_unless(struct.unpack_from('<QQ',entries,32)==(512,1049087) and
+                    struct.unpack_from('<QQ',entries,160)==(1049088,3146239),'Unexpected Phase 4.3 geometry')
+    report['efi_bytes']=512<<20
+    report["efi_free_bytes"]=fat_budget(disk,1048576)
     apk = ib/'staging_dir/host/bin/apk'
     records = {}
     for row in (output/'resolved-apks.txt').read_text().splitlines():

@@ -1,4 +1,4 @@
-"""Eight real x86 sysupgrades using one VM and one dedicated external vault."""
+"""Eight real x86 sysupgrades using one VM without a transfer disk."""
 import importlib
 import json
 from pathlib import Path
@@ -47,7 +47,7 @@ def exercise(c,r):
     verify(c,r,'change settings',f'uci set network.lan.ipaddr=10.10.10.{n+2} && uci commit network && echo "13 4 * * * /bin/true # roll{n}" >>/etc/crontabs/root && echo roll{n} >/etc/config/lucky.daji/fixture && sqlite3 /etc/openlist/data.db "insert into x_setting_items(key,value) values (\x27roll{n}\x27,\x27test\x27);"')
     length=60452391 if sizes[index]==58 else sizes[index]*1048576
     verify(c,r,'random data',f'head -c {length} /dev/urandom >/etc/openclash/roll.bin && test "$(wc -c </etc/openclash/roll.bin)" = {length} && sha256sum /etc/openclash/roll.bin /etc/config/lucky.daji/fixture >/etc/rolling.sums && sync')
-    verify(c,r,'firmware',f'head -c {fw.stat().st_size} /dev/vdc >/tmp/fw.img.gz && echo "{report["target"]}  /tmp/fw.img.gz" | sha256sum -c && sysupgrade -T /tmp/fw.img.gz')
+    verify(c,r,'firmware',f'head -c {fw.stat().st_size} /dev/vdb >/tmp/fw.img.gz && echo "{report["target"]}  /tmp/fw.img.gz" | sha256sum -c && sysupgrade -T /tmp/fw.img.gz')
     c.sendline('sysupgrade /tmp/fw.img.gz')
     c.expect_exact('/tmp/fw.img.gz',timeout=20)
     if c.expect(['Commencing upgrade',r'root@[^:]+:~# '],timeout=480):
@@ -59,14 +59,11 @@ def exercise(c,r):
 
 
 with tempfile.TemporaryDirectory() as tmp:
-    vault=Path(tmp)/'vault'
     disk=Path(tmp)/'system.qcow2'
-    run('truncate','-s','2G',vault)
-    run('mkfs.ext4','-q','-F','-L','PVE-XFER',vault)
     for index,size in enumerate(sizes+[0]):
         log=out/f'rolling-{index}.log'
         result=q.run_guest(image,log,Path('/usr/share/OVMF'),exercise,disk=disk,
-                           accelerator='kvm',vault=vault,payload=fw if size else None,no_reboot=bool(size))
+                           accelerator='kvm',payload=fw if size else None,no_reboot=bool(size))
         report['cases'][str(size)]=result
         (out/'rolling.json').write_text(json.dumps(report,indent=2))
         fail_unless(result and set(result.values())=={'pass'} and ('upgrade' if size else 'SQLite') in result,str(size))

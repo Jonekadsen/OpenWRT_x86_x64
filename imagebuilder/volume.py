@@ -25,7 +25,10 @@ def main(out):
     packages = read('apk-audit.json')
     fail_unless(checksum(out/manifest['raw_image']) == info['img_sha256'], 'Unrelated static report')
     baseline = json.loads((HERE/'pve/volume.json').read_text())
+    fail_unless(info['efi_bytes']==512<<20,'Boot volume')
+    baseline['raw_bytes'] += 480<<20
     result = compare_volume(info,packages,baseline)
+    result['planned_boot_growth_bytes'] = 480<<20
     result['baseline_sha256'] = baseline['img_sha256']
     result['current_sha256'] = info['img_sha256']
     (out/'volume-diff.json').write_text(json.dumps(result,indent=2))

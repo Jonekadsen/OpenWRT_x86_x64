@@ -20,14 +20,14 @@ class Disk(unittest.TestCase):
     def tearDownClass(cls):
         cls.temp.cleanup()
 
-    def layout(self, size=2, extra=False, end=2163199, tail=2163262):
+    def layout(self, size=2, extra=False, end=2163199, tail=2163262, start=66048):
         disk = self.root/'disk'
         entries = bytearray(16384)
         linux = uuid.UUID('0fc63daf-8483-4772-8e79-3d69d8477de4').bytes_le
         bios = uuid.UUID('21686148-6449-6e6f-744e-656564454649').bytes_le
-        for i,start,stop in [(0,512,66047),(1,66048,end),(127,34,511)]:
+        for i,begin,stop in [(0,512,start-1),(1,start,end),(127,34,511)]:
             struct.pack_into('<16s16sQQ',entries,128*i,bios if i==127 else linux,
-                             uuid.uuid4().bytes_le,start,stop)
+                             uuid.uuid4().bytes_le,begin,stop)
         if extra:
             struct.pack_into('<16s16sQQ',entries,256,linux,uuid.uuid4().bytes_le,end+1,end+8)
         with disk.open('wb') as f:
@@ -47,14 +47,14 @@ class Disk(unittest.TestCase):
                 f.seek(c*512)
                 f.write(entries)
         with (self.root/'part').open('wb') as f:
-            f.truncate((end-66047)*512)
+            f.truncate((end-start+1)*512)
             f.write(b'hsqs')
             f.seek(40)
             f.write(struct.pack('<Q',1<<20))
-            if end>2163199:
+            if end>start+2097151:
                 for n in (1024,5120):
                     f.seek((1<<20)+n)
-                    f.write(struct.pack('<I32xQ',0xf2f52010,((end-66047)*512-(1<<20))//4096))
+                    f.write(struct.pack('<I32xQ',0xf2f52010,((end-start+1)*512-(1<<20))//4096))
         return disk
 
     def plan(self,mode='auto',reject=False):
@@ -63,6 +63,13 @@ class Disk(unittest.TestCase):
         self.assertEqual(before,[(self.root/name).stat().st_mtime_ns for name in ('disk','part')])
         self.assertEqual(r.returncode,1 if reject else 0,r.stderr)
         return list(map(int,r.stdout.split()))
+
+    def test_large_efi(self):
+        for size in (2,4,8,16):
+            self.layout(size=size, start=1049088, end=3146239, tail=3146302)
+            self.assertEqual(self.plan()[2:4],[2097152,(size<<21)-1051136])
+        self.layout(start=1049089,end=3146240,tail=3146303)
+        self.plan(reject=True)
 
     def historical(self):
         disk=self.layout(tail=2163232)

@@ -14,19 +14,19 @@ def patch(name, old, new):
 patch('sbin/sysupgrade','[ $TEST -eq 1 ] || create_backup_archive "$CONF_TAR" || exit',
       '''if [ "$TEST" != 1 ]; then
         /usr/sbin/pve-backup --stop-services || exit 1
-        cp /tmp/pve-upgrade/config.tgz "$CONF_TAR" || exit 1
+        mv /tmp/pve-upgrade/config.tgz "$CONF_TAR" || exit 1
     fi''')
 patch('sbin/sysupgrade','install_bin /sbin/upgraded','''if [ "$SAVE_CONFIG" = 1 ]; then
     gzip -t "$IMAGE" || exit 1
-    gzip -dc "$IMAGE" | { head -c 33816576; cat >/dev/null; } | strings | grep -F PVE42-TRANSFER-V1-FAT10 >/dev/null || {
+    gzip -dc "$IMAGE" | { head -c 537133056; cat >/dev/null; } | strings | grep -F PVE43-TRANSFER-V1-FAT480 >/dev/null || {
         echo "Unsupported target backup protocol" >&2
         exit 1
     }
-    [ "$(wc -c <"$CONF_TAR")" -le 8388608 ] &&
+    [ "$(wc -c <"$CONF_TAR")" -le $(((480-16)*1048576)) ] &&
         gzip -t "$CONF_TAR" && tar -tzf "$CONF_TAR" >/tmp/pve-check &&
         test -s /tmp/pve-check && sha256sum "$CONF_TAR" || exit 1
     if grep -Eq '(^/|(^|/)\\.\\.(/|$))' /tmp/pve-check; then exit 1; fi
-    if grep -Fxq etc/pve-transfer /tmp/pve-check; then
+    if [ -n "$CONF_IMAGE" ] && grep -Fxq etc/pve-transfer /tmp/pve-check; then
         cmp -s /tmp/pve-upgrade/config.tgz "$CONF_TAR" || exit 1
     fi
     [ "$(gzip -dc "$CONF_TAR" | wc -c)" -le 536870912 ] || exit 1

@@ -38,7 +38,7 @@ with tempfile.TemporaryDirectory() as tmp:
         shutil.copyfileobj(src,f)
         f.truncate(2<<30)
         f.seek(512*512)
-        fat.write_bytes(f.read(65536*512))
+        fat.write_bytes(f.read(1048576*512))
         run('mcopy','-i',fat,ticket,'::/sysupgrade.tgz')
         f.seek(512*512)
         f.write(fat.read_bytes())

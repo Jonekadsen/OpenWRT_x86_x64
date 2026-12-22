@@ -43,9 +43,9 @@ def mutate(raw,case):
                 f.seek(pos*512)
                 f.write(table)
         elif case=='unknown':
-            f.seek(66048*512+40)
+            f.seek(1049088*512+40)
             used=struct.unpack('<Q',f.read(8))[0]
-            f.seek(66048*512+((used+65535)//65536)*65536)
+            f.seek(1049088*512+((used+65535)//65536)*65536)
             f.write(b'unknown filesystem')
         else:
             raise ValueError(case)
