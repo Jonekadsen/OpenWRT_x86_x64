@@ -8,6 +8,7 @@ output=$3
 export MIGRATION_APK_KEY=$4
 lucky_url=$5
 shift 5
+here=$(cd "$(dirname "$0")" && pwd)
 cd "$sdk"
 mkdir -p "$output" package/migration
 # Sign each SDK package as it is created, using the ImageBuilder's local key.
@@ -33,7 +34,14 @@ ln -sfn ../../../feeds/base/libs/toolchain package/feeds/base/toolchain
 test -f package/feeds/base/toolchain/Makefile
 ./scripts/feeds install luci-base luci-compat dnsmasq-full curl ca-bundle ip-full ruby-yaml kmod-tun unzip
 
-selected=()
+./scripts/feeds install -p packages netdata
+nd=feeds/packages/admin/netdata
+grep -qx 'PKG_VERSION:=1.38.1' "$nd/Makefile"
+grep -qx 'PKG_RELEASE:=3' "$nd/Makefile"
+grep -qx 'PKG_HASH:=e32a5427f0c00550210dbbf0046c2621313955256edf836db686e2bc270b8d10' "$nd/Makefile"
+cp "$here/netdata-loop.patch" "$nd/patches/005-close-loop-once.patch"
+sed -i 's/^PKG_RELEASE:=3$/PKG_RELEASE:=4/' "$nd/Makefile"
+selected=(netdata)
 recipes=()
 for plugin in "$@"; do
     source_dir=$(mktemp -d "$incoming/$plugin.XXXXXX")
@@ -156,6 +164,7 @@ if [[ " ${recipes[*]} " == *" openlist "* ]]; then
     # Stage the SDK toolchain's musl and libgcc dependency metadata for ELF checks.
     make -C "$sdk/package/feeds/base/toolchain" TOPDIR="$sdk" SDK=1 compile -j"$jobs" V=s
 fi
+make package/feeds/packages/netdata/compile -j"$jobs" V=s
 for name in "${recipes[@]}"; do
     # Target runtime dependencies come from the signed distribution indexes.
     # Build the selected recipe with the SDK cross toolchain and preserve its

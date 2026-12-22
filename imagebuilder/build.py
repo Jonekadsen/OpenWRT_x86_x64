@@ -165,6 +165,7 @@ def install_plugins(work, ib, apk, output, force_sdk):
             download(url, incoming / Path(url).name, digest)
         run('bash', HERE / 'sdk-build.sh', sdk, incoming, work / 'sdk-apks',
             keys / 'local-private-key.pem', lucky['binary'][0], *sorted(sdk_groups))
+        fail_unless(len(list((work/'sdk-apks').glob('netdata-1.38.1-r4.apk')))==1,'Netdata SDK output')
         sdk_keys = work / 'sdk-keys'
         sdk_keys.mkdir(exist_ok=True)
         sdk_public = sdk_keys / 'migration-sdk.pem'
@@ -177,6 +178,10 @@ def install_plugins(work, ib, apk, output, force_sdk):
             allowed['luci-i18n-openlist-zh-cn'] = ('openlist', None)
         for package in sorted((work / 'sdk-apks').glob('*.apk')):
             name = apk_metadata(apk, keys, package)[0]['name']
+            if name == 'netdata':
+                signed.append(add_apk(apk, sdk_keys, package, name, '1.38.1-r4', ib/'packages',
+                                      'Signed SDK, release feed admin/netdata + netdata-loop.patch '+checksum(HERE/'netdata-loop.patch')))
+                continue
             group, minimum = allowed[name]
             signed.append(add_apk(apk, sdk_keys, package, name, minimum, ib / 'packages',
                                   f'SDK {RELEASE["version"]}, {PLUGINS[group]["source"][0]}'))
@@ -198,7 +203,7 @@ def resolve_packages(ib, output, profile, installed):
     defaults.update(profile['device_packages'])
     defaults -= {name[1:] for name in defaults if name.startswith('-')}
     defaults = {name for name in defaults if not name.startswith('-')}
-    additions = world | {'f2fsck', 'losetup'}
+    additions = world | {'f2fsck', 'losetup', 'netdata'}
     explicit = defaults & removed
     required = set(POLICY['required']) | installed.keys()
     selected = additions | defaults | required | {'kernel'}
