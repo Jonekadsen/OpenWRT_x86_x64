@@ -1,4 +1,4 @@
-"""Seven real x86 sysupgrades using one VM and one dedicated external vault."""
+"""Eight real x86 sysupgrades using one VM and one dedicated external vault."""
 import importlib
 import json
 from pathlib import Path
@@ -11,7 +11,7 @@ q = importlib.import_module('qemu-smoke')
 out = Path(sys.argv[1]).resolve()
 image, = out.glob('*.qcow2')
 fw, = out.glob('*.img.gz')
-sizes = [1,8,24,32,60,128,256]
+sizes = [1,8,24,32,58,60,128,256]
 report = dict(target=checksum(fw), qcow2=checksum(image), cases={})
 
 
@@ -45,13 +45,16 @@ def exercise(c,r):
         verify(c,r,'import','base64 -d /tmp/db64 | gzip -dc >/etc/openlist/data.db')
     n=index+1
     verify(c,r,'change settings',f'uci set network.lan.ipaddr=10.10.10.{n+2} && uci commit network && echo "13 4 * * * /bin/true # roll{n}" >>/etc/crontabs/root && echo roll{n} >/etc/config/lucky.daji/fixture && sqlite3 /etc/openlist/data.db "insert into x_setting_items(key,value) values (\x27roll{n}\x27,\x27test\x27);"')
-    verify(c,r,'random data',f'dd if=/dev/urandom of=/etc/openclash/roll.bin bs=1M count={sizes[index]} && sha256sum /etc/openclash/roll.bin /etc/config/lucky.daji/fixture >/etc/rolling.sums && sync')
+    length=60452391 if sizes[index]==58 else sizes[index]*1048576
+    verify(c,r,'random data',f'head -c {length} /dev/urandom >/etc/openclash/roll.bin && test "$(wc -c </etc/openclash/roll.bin)" = {length} && sha256sum /etc/openclash/roll.bin /etc/config/lucky.daji/fixture >/etc/rolling.sums && sync')
     verify(c,r,'firmware',f'head -c {fw.stat().st_size} /dev/vdc >/tmp/fw.img.gz && echo "{report["target"]}  /tmp/fw.img.gz" | sha256sum -c && sysupgrade -T /tmp/fw.img.gz')
     c.sendline('sysupgrade /tmp/fw.img.gz')
     c.expect_exact('/tmp/fw.img.gz',timeout=20)
-    if c.expect(['Upgrade completed',r'root@[^:]+:~# '],timeout=480):
+    if c.expect(['Commencing upgrade',r'root@[^:]+:~# '],timeout=480):
         raise ValueError('sysupgrade aborted')
-    c.expect(q.pexpect.EOF,timeout=100)
+    # ubus can disconnect the shell while stage2 takes over.
+    c.expect('Upgrade completed',timeout=300)
+    c.expect(q.pexpect.EOF,timeout=120)
     r['upgrade']='pass'
 
 

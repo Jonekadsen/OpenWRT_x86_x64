@@ -34,9 +34,23 @@ patch('sbin/sysupgrade','install_bin /sbin/upgraded','''if [ "$SAVE_CONFIG" = 1 
     [ "$(wc -c <"$CONF_TAR")" -le 8388608 ] &&
         gzip -t "$CONF_TAR" && tar -tzf "$CONF_TAR" >/tmp/pve-check &&
         test -s /tmp/pve-check && sha256sum "$CONF_TAR" || exit 1
+    if grep -Eq '(^/|(^|/)\\.\\.(/|$))' /tmp/pve-check; then exit 1; fi
+    if grep -Fxq etc/pve-transfer /tmp/pve-check; then
+        cmp -s /tmp/pve-upgrade/config.tgz "$CONF_TAR" || exit 1
+    fi
+    [ "$(gzip -dc "$CONF_TAR" | wc -c)" -le 536870912 ] || exit 1
     if [ -n "$CONF_IMAGE" ]; then cmp -s "$CONF_IMAGE" "$CONF_TAR" || exit 1; fi
 fi
 install_bin /sbin/upgraded''')
+patch('lib/upgrade/platform.sh','platform_copy_config() {', """pve_transfer_stop() {
+    echo 'PVE STOP: EFI transfer failed' >/dev/console
+    while :; do sleep 60; done
+}
+
+platform_copy_config() {
+    export_partdevice pve_efi 1 || pve_transfer_stop""")
+patch('lib/upgrade/platform.sh','mount -t $parttype -o rw,noatime "/dev/$partdev" /mnt\n\t\tcp -af "$UPGRADE_BACKUP"',
+      'mount -t $parttype -o rw,noatime "/dev/$partdev" /mnt || pve_transfer_stop\n\t\tcp -af "$UPGRADE_BACKUP"')
 patch('lib/upgrade/platform.sh','cp -af "$UPGRADE_BACKUP" "/mnt/$BACKUP_FILE"',
       '''cp "$UPGRADE_BACKUP" "/mnt/$BACKUP_FILE.new" &&
             sync && cmp -s "$UPGRADE_BACKUP" "/mnt/$BACKUP_FILE.new" &&

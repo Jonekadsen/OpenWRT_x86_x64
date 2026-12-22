@@ -154,7 +154,7 @@ jobs:
       - name: 对比 PVE 体积基线与软件包增量
         run: python3 imagebuilder/volume.py "$OUTPUT"
 
-      - name: KVM 七轮大容量保留配置升级
+      - name: KVM 八轮大容量保留配置升级
         id: rolling
         run: |
           sudo usermod -aG kvm "$USER"
@@ -252,7 +252,7 @@ jobs:
         if: always()
         run: |
           cp imagebuilder/files/usr/sbin/pve-backup "$OUTPUT/"
-          cp imagebuilder/{accept.sh,boot-probe.sh,MIGRATION.md,TRANSLATIONS.md,PACKAGE-DIFF.md,PHASE4.md,DISK.md} "$OUTPUT/"
+          cp imagebuilder/{accept.sh,boot-probe.sh,MIGRATION.md,RECOVERY.md,TRANSLATIONS.md,PACKAGE-DIFF.md,PHASE4.md,DISK.md} "$OUTPUT/"
           if [[ -d reports ]]; then
             cp reports/*-update.json imagebuilder/feed-inventory.json.gz "$OUTPUT/"
           fi

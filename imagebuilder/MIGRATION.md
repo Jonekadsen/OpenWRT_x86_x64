@@ -1,5 +1,30 @@
 # ImmortalWrt 25.12.2 x86/64 迁移
 
+## Phase 4.2 首次迁移必读
+
+**旧版不能直接通过 LuCI 保留大配置升级。** 新镜像中的 sysupgrade 无法替代正在运行的旧代码。Phase3、Phase4、Phase4.1、Final 和 GPT Hotfix 应先做一次下述迁移。原作者 24.10 固件不保证具有助手依赖，不要在原系统上直接套用。
+
+1. 使用隔离 PVE 克隆机，保留可回滚的完整系统盘和 EFI 变量，备份应用数据并核验。保持启动盘首选，另接一块**已预先格式化**的专用虚拟盘。要求整盘 ext4、无分区表、唯一文件系统标签 `PVE-XFER`，推荐独立 2 GiB 以上 VirtIO Block。不得使用业务盘、共享盘、USB 或系统分区。项目脚本不负责格式化。迁移盘需要独立权限保护，建议使用宿主机加密存储。
+2. 查验 `blkid -c /dev/null -t LABEL=PVE-XFER -o device` 只有一个结果。不要将迁移盘作为 Samba 共享。助手只尝试正常卸载标准 /mnt/设备名 或 /mnt/PVE-XFER 自动挂载，拒绝占用和未知挂载。全程保留该盘，直到恢复及校验完成。不自动清理历史归档，定期检查剩余空间。
+3. 从同一成功构建下载 IMG.GZ、pve-backup 和 SHA256SUMS，在可信电脑核对两文件完整性与构建提交。通过内网安全复制为 /tmp/fw.img.gz 和 /tmp/pve-backup。进入维护窗口，停掉其他所有会改写配置和数据库的业务。助手会停止 cron、OpenClash、Lucky、OpenList，失败后不会擅自重启写入者。
+4. 在路由器克隆机执行以下一次性命令，用报告中的实际 64 位摘要替换占位符。**命令成功预检后立即刷写并重启。**
+
+```sh
+sh /tmp/pve-backup --legacy /tmp/fw.img.gz '<IMG.GZ 的 SHA256>'
+```
+
+5. 后续已运行 Phase 4.2 时，继续连接专用盘，用经过验证的同协议镜像执行 `sysupgrade /tmp/fw.img.gz`，不要加 -F。当前工作流仅验收普通保留配置路径。需要保留用户数据时不要用 -n。外部导入的 -f 归档不等于自动生成的一致性备份。未经实测的 LuCI 上传路径不可作为生产承诺。
+6. 重启检查 `pve-disk plan`、`df -h /overlay`、`test ! -e /boot/pve.restore`、`test ! -e /boot/pve.busy`，再运行 accept.sh。核对上次启停设置、网络映射、OpenList 用户及每个存储、Lucky 业务配置、FRPS、Samba、Cron、Netdata 和主题。冷启动和热重启后复查。出现异常先阅读 [恢复指南](RECOVERY.md)。
+
+### 容量及备份边界
+
+不改变 32 MiB EFI 和 1024 MiB 基础根分区。构建检查 EFI 两份 FAT 和至少 10 MiB 可用空间。外部模式把配置存入独立盘并重新只读挂载回读。EFI 票据包含 UUID、随机目录、SHA256、展开字节数。目标在 mount_root 后、服务启动前只读核对并提取。无专用盘时保留最多 8 MiB 小归档路径，大配置必须使用专用盘。展开上限 512 MiB，需另留验证和系统余量；有足够磁盘也不保证任意数量的小文件或任意压缩比可恢复。若用户提供的归档可能超过限制，应先离线迁移。助手不接受自定义 Lucky 路径。存在用户备份规则时应先核对归档范围。
+
+OpenClash 使用 -u 排除与 ROM 完全相同的文件，保留用户配置、订阅、覆写、GeoData、自定义核心、模型及训练数据。明确选择 Smart 且恢复了可执行 ELF 核心时保留用户选择。其他不同核心或模型沿用 previous.* 备份策略。默认仍为 Developer Alpha，不随镜像预装 Smart。签名 APK 验证后，仅在构建根目录追加桌面 CSS。不将 CSS 加入保留列表。若自行备份过整个 /www 或保留旧覆盖文件，需在克隆上核查。
+
+下文为历史版本及回退说明。旧版直接 -f 小归档操作不适用于本轮首次大配置迁移。
+
+
 使用官方 `25.12.2`、`r38135-0c4cd0f9920a`、`generic`、SquashFS 和 UEFI。目标根分区 1024 MiB，内核软件包版本 `6.12.103~0413601b1c3f0490e17f340fe09229ea-r1`。工作流主动触发，测试固件作为 GitHub Actions artifact 留存 30 天。
 
 ## 从 Phase3 迁移或遇到 preinit STOP

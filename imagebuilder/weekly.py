@@ -152,7 +152,7 @@ def publish(repo):
         require(set(report['checks'].values()) == {'pass'}, name)
     require(report['target_sha256'] == sha, 'Upgrade tested a different image')
     rolling=read(folder/'rolling.json')
-    require(rolling['target']==sha and set(rolling['cases'])=={'1','8','24','32','60','128','256','0'}, 'Rolling coverage')
+    require(rolling['target']==sha and set(rolling['cases'])=={'1','8','24','32','58','60','128','256','0'}, 'Rolling coverage')
     for size,checks in rolling['cases'].items():
         require(set(checks.values())=={'pass'} and ('upgrade' if size!='0' else 'SQLite') in checks,'Rolling upgrade '+size)
     history=read(folder/'history.json')

@@ -66,7 +66,9 @@ def exercise(c,r):
         verify(c,r,'read image',f'head -c {fw.stat().st_size} /dev/vdb >/tmp/fw.img.gz && echo "{target}  /tmp/fw.img.gz" | sha256sum -c')
         c.sendline(f'sh /tmp/helper --legacy /tmp/fw.img.gz {target}')
         c.expect_exact('/tmp/fw.img.gz',timeout=20)
-        fail_unless(c.expect(['Upgrade completed',r'root@[^:]+:~# '],timeout=360)==0,'legacy migration')
+        fail_unless(c.expect(['Commencing upgrade',r'root@[^:]+:~# '],timeout=360)==0,'legacy migration')
+        # ubus can disconnect the shell while stage2 takes over.
+        c.expect('Upgrade completed',timeout=300)
         c.expect(q.pexpect.EOF,timeout=120)
         r['upgrade']='pass'
     else:

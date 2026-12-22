@@ -98,7 +98,7 @@ echo "Verified backup bytes=$bytes expanded=$expanded SHA256=$hash"
 if [ -n "$dev" ]; then
     name=${work##*/}
     uuid=$(blkid -c /dev/null -s UUID -o value "$dev")
-    [ -n "$uuid" ] || die UUID
+    [ -n "$uuid" ] && [ "$(blkid -c /dev/null -t "UUID=$uuid" -o device)" = "$dev" ] || die UUID
     rm -rf "$work/test"
     sync
     umount "$dst/mnt"
