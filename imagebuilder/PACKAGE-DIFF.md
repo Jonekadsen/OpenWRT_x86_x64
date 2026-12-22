@@ -1,5 +1,9 @@
 # PVE 软件包差异
 
+## Phase 4.2 与 GPT Hotfix
+
+[最终 manifest](pve/phase42/immortalwrt-25.12.2-x86-64-generic.manifest) 与上一候选逐字节相同。新增、删除、升级、降级均为零。569 个包、249 个 kmod、25 个 LuCI 应用，APK 登记体积 448469035 字节。IMG.GZ 168848046 字节。升级脚本及 CSS 通过镜像构建钩子加入，APK 登记体积不体现这些差异。
+
 ## Phase 4.1 最终候选与上一版
 
 [本轮 manifest](pve/phase41-final.manifest) 与 [上一版产物](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/50734626119/artifacts/17412111033) 对比，571 → 569 包，249 个 kmod 不变，LuCI 应用 26 → 25。

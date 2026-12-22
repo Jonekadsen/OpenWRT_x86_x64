@@ -12,6 +12,10 @@
 
 ## PVE 原生精简
 
+> **Phase 4.2 候选，仅供克隆机验证。** [下载候选](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/51007880405/artifacts/17531416410) · [验收及风险](imagebuilder/TEST-REPORT.md) · [首次迁移](imagebuilder/MIGRATION.md) · [故障恢复](imagebuilder/RECOVERY.md)
+>
+> 上方 Release 是旧版本。旧系统保留大配置升级需使用专用迁移盘和新版助手，不能直接上传到旧 LuCI。
+
 [Phase 4 设计与限制](imagebuilder/PHASE4.md) · [实机软件包差异](imagebuilder/PACKAGE-DIFF.md) · [验收报告](imagebuilder/BUILD-REPORT.md)
 
 本分支面向 VirtIO LAN 和 Intel I210 WAN。以实机验证的 569 包为审核基线，保留 QEMU Guest Agent、CoreMark、RAMFree 和定时重启及其中文包。DDNS 由 Lucky 接管。升级前请核对 Lucky 版本与 OpenList 备份。

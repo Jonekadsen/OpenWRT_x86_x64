@@ -1,0 +1,59 @@
+{
+  "image": "190f39ecbfb79ac604559555d4b65ee1f4612d21d7c083e42f1acc101a43c55c",
+  "qcow2": "17031f904a5fd1431eed5f65f601a5e3a54487b54516db37f6def983378c0a5c",
+  "compressed_bytes": 168848046,
+  "efi_free": 24952832,
+  "commit": "72745c7e06885a3b8a70284b8761c38743d1f067",
+  "run": 51007880405,
+  "archives": [
+    {
+      "input_bytes": 1048576,
+      "archive_bytes": 1119601,
+      "expanded": 1797632,
+      "sha256": "bc236c44bf660ab7d4eeb48bbf4561d186596ac35003e199d9fad796bbdc1d27"
+    },
+    {
+      "input_bytes": 8388608,
+      "archive_bytes": 8464127,
+      "expanded": 9143808,
+      "sha256": "10f045bdacd9a5abc1ee994dee39b54502d10df00ac041eff852389404912a8b"
+    },
+    {
+      "input_bytes": 25165824,
+      "archive_bytes": 25252375,
+      "expanded": 25923072,
+      "sha256": "8c8657ce4a1a6aab30ce4e2fba0d15d83fcba14ebfda0a203d5f163577fa6ada"
+    },
+    {
+      "input_bytes": 33554432,
+      "archive_bytes": 33646194,
+      "expanded": 34313216,
+      "sha256": "740d413df02fbc804afae8943d14caab1c83f89613ad1fab83926f3c19d35b14"
+    },
+    {
+      "input_bytes": 60452391,
+      "archive_bytes": 60560760,
+      "expanded": 61213184,
+      "sha256": "7ea33dcd28654725b100ff74a2fe306144c21a123fe76f55143a80b173b11c06"
+    },
+    {
+      "input_bytes": 62914560,
+      "archive_bytes": 63024549,
+      "expanded": 63676416,
+      "sha256": "7d0e6e4d2eb7da0e51257383413a563d52818c11f10f8506f1e012ebe66a21ad"
+    },
+    {
+      "input_bytes": 134217728,
+      "archive_bytes": 134371776,
+      "expanded": 134981632,
+      "sha256": "8f8187b54f03bd4e806bac987948eb27ccd52eed320ed6310d1e282dedd6dddc"
+    },
+    {
+      "input_bytes": 268435456,
+      "archive_bytes": 268671386,
+      "expanded": 269201408,
+      "sha256": "a28cc9d6251dbaf782afc1c3abd9e6f5788cf2cd59dec030ce41c5595e6baf62"
+    }
+  ],
+  "helper_sha256": "3b4a2e1a297a60fd172a8d784d9d69997594aeb8545b5d29f06bc9c3d41162da"
+}

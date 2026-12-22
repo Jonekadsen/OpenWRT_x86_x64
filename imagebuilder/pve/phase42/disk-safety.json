@@ -1,0 +1,80 @@
+{
+  "accelerator": "kvm",
+  "qcow2_sha256": "17031f904a5fd1431eed5f65f601a5e3a54487b54516db37f6def983378c0a5c",
+  "checks": {
+    "shortage": {
+      "ready": "pass",
+      "fixture": "pass",
+      "space refusal": "pass",
+      "unchanged": "pass"
+    },
+    "services": {
+      "Netdata HTTP": "pass",
+      "Samba daemon": "pass",
+      "LuCI menus and CoreMark": "pass"
+    },
+    "duplicate": {
+      "safe stop": "pass"
+    },
+    "sata": {
+      "ready": "pass",
+      "mapping": "pass"
+    },
+    "nvme": {
+      "ready": "pass",
+      "mapping": "pass"
+    },
+    "scsi": {
+      "ready": "pass",
+      "mapping": "pass"
+    },
+    "snapshot": {
+      "ready": "pass",
+      "mapping": "pass"
+    },
+    "mark": {
+      "stage": "pass"
+    },
+    "interrupted": {
+      "safe stop": "pass"
+    },
+    "pending": {
+      "set pending": "pass"
+    },
+    "guard": {
+      "safe stop": "pass"
+    },
+    "empty": {
+      "inject": "pass",
+      "safe stop": "pass"
+    },
+    "gpt": {
+      "inject": "pass",
+      "safe stop": "pass"
+    },
+    "fs": {
+      "inject": "pass",
+      "safe stop": "pass"
+    },
+    "restore": {
+      "inject": "pass",
+      "safe stop": "pass"
+    },
+    "prepare": {
+      "inject": "pass",
+      "recover": "pass"
+    },
+    "verified": {
+      "inject": "pass",
+      "recover": "pass"
+    },
+    "full": {
+      "inject": "pass",
+      "recover": "pass"
+    },
+    "rollback": {
+      "ready": "pass",
+      "mapping": "pass"
+    }
+  }
+}

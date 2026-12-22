@@ -1,0 +1,54 @@
+{
+  "source": "7f44d0bf798e17ae8f6d3053576877eb21dbf33e7572cb75ee5475ab0d03882b",
+  "target": "190f39ecbfb79ac604559555d4b65ee1f4612d21d7c083e42f1acc101a43c55c",
+  "accelerator": "kvm",
+  "controller": "sata",
+  "cases": {
+    "phase3": {
+      "cold ready": "pass",
+      "stop": "pass",
+      "fixtures": "pass",
+      "database 0": "pass",
+      "database 320": "pass",
+      "database 640": "pass",
+      "backup": "pass",
+      "archive": "pass",
+      "image": "pass",
+      "upgrade": "pass",
+      "offline GPT peer 2163232": "pass",
+      "conflicting GPT tail refused without writes": "pass"
+    },
+    "migrated": {
+      "cold ready": "pass",
+      "cold capacity": "pass",
+      "cold data": "pass",
+      "cold modules": "pass",
+      "warm ready": "pass",
+      "warm capacity": "pass",
+      "warm data": "pass",
+      "warm modules": "pass",
+      "offline GPT peer 4194303": "pass"
+    },
+    "repeat": {
+      "cold ready": "pass",
+      "cold capacity": "pass",
+      "cold data": "pass",
+      "cold modules": "pass",
+      "backup": "pass",
+      "image": "pass",
+      "upgrade": "pass",
+      "offline GPT peer 2163262": "pass"
+    },
+    "final": {
+      "cold ready": "pass",
+      "cold capacity": "pass",
+      "cold data": "pass",
+      "cold modules": "pass",
+      "warm ready": "pass",
+      "warm capacity": "pass",
+      "warm data": "pass",
+      "warm modules": "pass",
+      "offline GPT peer 4194303": "pass"
+    }
+  }
+}

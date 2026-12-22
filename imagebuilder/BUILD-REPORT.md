@@ -1,3 +1,24 @@
+# Phase 4.2 · PVE 滚动升级候选
+
+[构建和验收 51007880405](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/51007880405) · [下载 IMG.GZ、QCOW2、助手与日志](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/51007880405/artifacts/17531416410) · [测试报告](TEST-REPORT.md) · [旧版本首次迁移](MIGRATION.md) · [恢复指南](RECOVERY.md)
+
+> **仅供隔离克隆机验收。** 旧系统不要直接通过 LuCI 保留大配置刷写。先做独立整机备份，准备专用整盘 ext4 迁移盘 PVE-XFER，用本次助手执行首次迁移。该盘独立于系统盘，不应作为共享目录。未合并或正式发布。
+
+构建提交 `72745c7e06885a3b8a70284b8761c38743d1f067`。Actions 归档保留期 30 天。已重新下载并验证 ZIP 与内部全部 117 项摘要。构建后的报告和附加反例另存于本分支。只使用本节的校验值。
+
+| 文件 | SHA256 |
+|---|---|
+| IMG.GZ，168848046 字节 | `190f39ecbfb79ac604559555d4b65ee1f4612d21d7c083e42f1acc101a43c55c` |
+| QCOW2 | `17031f904a5fd1431eed5f65f601a5e3a54487b54516db37f6def983378c0a5c` |
+| pve-backup | `3b4a2e1a297a60fd172a8d784d9d69997594aeb8545b5d29f06bc9c3d41162da` |
+| ZIP | `8e7144c386085f5692ab7a9d829dab0a47d5d48d9c4d354c494789bc63f71a04` |
+
+ImmortalWrt 25.12.2、Linux 6.12.103、ABI 0413601b1c3f0490e17f340fe09229ea，x86/64 generic SquashFS EFI。基础根分区 1024 MiB。569 个 APK、249 个 kmod、25 个 LuCI 应用。镜像内置 OpenClash 0.48.024 与 Developer Alpha alpha-gaf0c8cd amd64-v3、Lucky 3.10.0-r1、OpenList 4.2.10-r1。没有新运行时依赖。
+
+KVM 完成 8 轮滚动升级、6 个历史来源迁移、原作者系统升级、16 组磁盘和 19 组安全与服务检查。未解决的风险是关机阶段 METASYNC 在 libuv 中段错误。真实 PCI 直通、运营商、业务数据和 LuCI 上传路径仍需克隆机验收。
+
+## 修复前历史记录，仅用于对照
+
 # Phase 4.1 · 修复 Phase3 保留配置升级时的 GPT 拒绝
 
 [下载候选镜像与串口记录](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/50921601790/artifacts/17491328668) · [成功验收 50921601790](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/50921601790) · [迁移和回退](https://github.com/Jonekadsen/OpenWRT_x86_x64/blob/phase4/pve-native/imagebuilder/MIGRATION.md) · [专项报告](https://github.com/Jonekadsen/OpenWRT_x86_x64/blob/phase4/pve-native/imagebuilder/pve/phase3-sata.json)

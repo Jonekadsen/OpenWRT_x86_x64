@@ -1,0 +1,19 @@
+{
+  "raw_bytes": 1107590656,
+  "squashfs_bytes": 159610320,
+  "root_bytes": 1073741824,
+  "backup_lba": 2163262,
+  "pmbr_sectors": 2163262,
+  "unused_on_2GiB": 1039892992,
+  "efi_free_bytes": 24952832,
+  "img_sha256": "190f39ecbfb79ac604559555d4b65ee1f4612d21d7c083e42f1acc101a43c55c",
+  "compressed_bytes": 168848046,
+  "package_count": 569,
+  "luci_apps": 25,
+  "apk_bytes": 448469035,
+  "uncovered": [],
+  "resident_forbidden_rom": [],
+  "modules": 404,
+  "lucky_binary": "739e20a5c08a96707c8a13d0c9e3e2579c0be3e8ac8772f4971943eb5f730bce",
+  "kmod_packages": 249
+}

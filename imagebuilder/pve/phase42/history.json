@@ -1,0 +1,104 @@
+{
+  "target": "190f39ecbfb79ac604559555d4b65ee1f4612d21d7c083e42f1acc101a43c55c",
+  "helper": "3b4a2e1a297a60fd172a8d784d9d69997594aeb8545b5d29f06bc9c3d41162da",
+  "sources": {
+    "phase3": [
+      17349065752,
+      "7f44d0bf798e17ae8f6d3053576877eb21dbf33e7572cb75ee5475ab0d03882b"
+    ],
+    "phase4": [
+      17373266613,
+      "313abdb01e4dca783f704800584ea52e507e7171452bcaf18e7b0aa551375ab8"
+    ],
+    "phase41": [
+      17412111033,
+      "74336e292f390e2c4fbff1001bd7829d4adc4023987aad80f2e89646a3670ea0"
+    ],
+    "final": [
+      17467638877,
+      "3abda975e9b5b0b1a056f03960ef3bc1ec2676b6cf42c242f8515cb387d2a2d9"
+    ],
+    "hotfix": [
+      17491328668,
+      "622bb7587abeba71f7dc4ed90b4f3d67e91b01e2515af24f2c684dded442626f"
+    ],
+    "release": [
+      910254091,
+      "12c7dc56a2576ae807b1ed6020d8c5c1bf253a6efe4d2c780e0f9889ea6463f6"
+    ]
+  },
+  "cases": {
+    "phase3-old": {
+      "ready": "pass",
+      "transfer helper": "pass",
+      "verify helper": "pass",
+      "seed": "pass",
+      "read image": "pass",
+      "upgrade": "pass"
+    },
+    "phase3-new": {
+      "ready": "pass",
+      "restored": "pass"
+    },
+    "phase4-old": {
+      "ready": "pass",
+      "transfer helper": "pass",
+      "verify helper": "pass",
+      "seed": "pass",
+      "read image": "pass",
+      "upgrade": "pass"
+    },
+    "phase4-new": {
+      "ready": "pass",
+      "restored": "pass"
+    },
+    "phase41-old": {
+      "ready": "pass",
+      "transfer helper": "pass",
+      "verify helper": "pass",
+      "seed": "pass",
+      "read image": "pass",
+      "upgrade": "pass"
+    },
+    "phase41-new": {
+      "ready": "pass",
+      "restored": "pass"
+    },
+    "final-old": {
+      "ready": "pass",
+      "transfer helper": "pass",
+      "verify helper": "pass",
+      "seed": "pass",
+      "read image": "pass",
+      "upgrade": "pass"
+    },
+    "final-new": {
+      "ready": "pass",
+      "restored": "pass"
+    },
+    "hotfix-old": {
+      "ready": "pass",
+      "transfer helper": "pass",
+      "verify helper": "pass",
+      "seed": "pass",
+      "read image": "pass",
+      "upgrade": "pass"
+    },
+    "hotfix-new": {
+      "ready": "pass",
+      "restored": "pass"
+    },
+    "release-old": {
+      "ready": "pass",
+      "transfer helper": "pass",
+      "verify helper": "pass",
+      "seed": "pass",
+      "read image": "pass",
+      "upgrade": "pass"
+    },
+    "release-new": {
+      "ready": "pass",
+      "restored": "pass"
+    }
+  }
+}

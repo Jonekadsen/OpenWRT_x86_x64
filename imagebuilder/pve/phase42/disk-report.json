@@ -1,0 +1,135 @@
+{
+  "commit": "72745c7e06885a3b8a70284b8761c38743d1f067",
+  "img_sha256": "190f39ecbfb79ac604559555d4b65ee1f4612d21d7c083e42f1acc101a43c55c",
+  "qcow2_sha256": "17031f904a5fd1431eed5f65f601a5e3a54487b54516db37f6def983378c0a5c",
+  "added_bytes": {
+    "f2fsck": 185024,
+    "losetup": 106690
+  },
+  "check_counts": {
+    "fresh2-2-initial": 11,
+    "grow-4-dynamic": 7,
+    "grow-8-dynamic": 7,
+    "fresh2-2-upgrade": 9,
+    "fresh2-2-restored": 11,
+    "fresh4-4-initial": 11,
+    "fresh4-4-upgrade": 10,
+    "fresh4-4-restored": 11,
+    "fresh8-8-initial": 11,
+    "fresh8-8-upgrade": 9,
+    "fresh8-8-restored": 11,
+    "fresh16-16-initial": 18,
+    "policy-0": 3,
+    "policy-1": 3,
+    "policy-2": 3,
+    "policy-3": 3,
+    "shortage": 4,
+    "services": 3,
+    "duplicate": 1,
+    "sata": 2,
+    "nvme": 2,
+    "scsi": 2,
+    "snapshot": 2,
+    "mark": 1,
+    "interrupted": 1,
+    "pending": 1,
+    "guard": 1,
+    "empty": 2,
+    "gpt": 2,
+    "fs": 2,
+    "restore": 2,
+    "prepare": 2,
+    "verified": 2,
+    "full": 2,
+    "rollback": 2,
+    "upgrade": 29,
+    "boot": 42,
+    "sata-phase3": 12,
+    "sata-migrated": 9,
+    "sata-repeat": 8,
+    "sata-final": 9
+  },
+  "measurements": [
+    {
+      "size_GiB": 2,
+      "stage": "initial",
+      "total_KiB": 1905152,
+      "free_KiB": 1806632,
+      "backup_lba": 4194303,
+      "root_sectors": 4126208,
+      "crc_offset_messages": 0
+    },
+    {
+      "size_GiB": 2,
+      "stage": "restored",
+      "total_KiB": 1905152,
+      "free_KiB": 1806064,
+      "backup_lba": 4194303,
+      "root_sectors": 4126208,
+      "crc_offset_messages": 0
+    },
+    {
+      "size_GiB": 4,
+      "stage": "initial",
+      "total_KiB": 4002304,
+      "free_KiB": 3862824,
+      "backup_lba": 8388607,
+      "root_sectors": 8320512,
+      "crc_offset_messages": 0
+    },
+    {
+      "size_GiB": 4,
+      "stage": "dynamic",
+      "total_KiB": 4002304,
+      "free_KiB": 2786040,
+      "backup_lba": 8388607,
+      "root_sectors": 8320512,
+      "crc_offset_messages": 2
+    },
+    {
+      "size_GiB": 4,
+      "stage": "restored",
+      "total_KiB": 4002304,
+      "free_KiB": 3862256,
+      "backup_lba": 8388607,
+      "root_sectors": 8320512,
+      "crc_offset_messages": 0
+    },
+    {
+      "size_GiB": 8,
+      "stage": "initial",
+      "total_KiB": 8196608,
+      "free_KiB": 7993640,
+      "backup_lba": 16777215,
+      "root_sectors": 16709120,
+      "crc_offset_messages": 0
+    },
+    {
+      "size_GiB": 8,
+      "stage": "dynamic",
+      "total_KiB": 8196608,
+      "free_KiB": 6916840,
+      "backup_lba": 16777215,
+      "root_sectors": 16709120,
+      "crc_offset_messages": 2
+    },
+    {
+      "size_GiB": 8,
+      "stage": "restored",
+      "total_KiB": 8196608,
+      "free_KiB": 7993076,
+      "backup_lba": 16777215,
+      "root_sectors": 16709120,
+      "crc_offset_messages": 0
+    },
+    {
+      "size_GiB": 16,
+      "stage": "initial",
+      "total_KiB": 16585216,
+      "free_KiB": 16273704,
+      "backup_lba": 33554431,
+      "root_sectors": 33486336,
+      "crc_offset_messages": 0
+    }
+  ]
+}
