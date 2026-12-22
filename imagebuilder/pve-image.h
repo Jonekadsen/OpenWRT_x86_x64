@@ -30,8 +30,8 @@ static int candidate(void) {
     if(!fat) fat=little(b+36,4);
     require(little(b+11,2)==512 && b[16]==2 && reserved && fat && fat<=8192 &&
             cluster && cluster<=128 && !(cluster&(cluster-1)) && !little(b+19,2) &&
-            little(b+32,4)==1048576 && little(b+510,2)==0xaa55);
-    u32 count=(1048576-reserved-fat*2-dirs)/cluster;
+            (little(b+32,4)==1048576 || (width==4 && little(b+32,4)==1048572)) && little(b+510,2)==0xaa55);
+    u32 count=(little(b+32,4)-reserved-fat*2-dirs)/cluster;
     require((width==4?count>=65525:count>=4085 && count<65525) &&
             (count+2)*width<=fat*512);
     skip_image((reserved-1)*512);

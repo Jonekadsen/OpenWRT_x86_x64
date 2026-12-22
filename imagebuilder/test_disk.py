@@ -71,6 +71,43 @@ class Disk(unittest.TestCase):
         self.layout(start=1049089,end=3146240,tail=3146303)
         self.plan(reject=True)
 
+    def test_stream_candidate(self):
+        # Real C parser, no block device. 512 MiB FAT32 including two copies.
+        disk=self.layout(start=1049088,end=3146239,tail=3146302)
+        with disk.open('r+b') as f:
+            f.truncate(3146303*512)
+            b=bytearray(512)
+            struct.pack_into('<HBHB',b,11,512,8,32,2)
+            struct.pack_into('<II',b,32,1048572,1024)
+            b[510:]=b'\x55\xaa'
+            f.seek(512*512)
+            f.write(b)
+            f.seek(4096*512)
+            f.write(b'PVE43-TRANSFER-V1-FAT480')
+            f.seek(1049088*512)
+            f.write(b'hsqs')
+        def check():
+            with disk.open('rb') as f:
+                return subprocess.run([self.root/'gpt','candidate'],stdin=f,capture_output=True)
+        ok=check()
+        self.assertEqual(ok.returncode,0,ok.stderr)
+        self.assertGreater(int(ok.stdout),480<<20)
+        for pos in [528,(512+32)*512+16,4096*512,1049088*512,3146302*512]:
+            with disk.open('r+b') as f:
+                f.seek(pos)
+                original=f.read(1)
+                f.seek(pos)
+                f.write(bytes([original[0]^1]))
+            self.assertNotEqual(check().returncode,0,pos)
+            with disk.open('r+b') as f:
+                f.seek(pos)
+                f.write(original)
+        with disk.open('r+b') as f:
+            for start in (544,1568):
+                f.seek(start*512)
+                f.write(b'\xff'*(16384*4))
+        self.assertNotEqual(check().returncode,0)
+
     def historical(self):
         disk=self.layout(tail=2163232)
         with disk.open('r+b') as f:

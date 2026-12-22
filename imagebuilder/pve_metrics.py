@@ -51,7 +51,7 @@ def fat_budget(disk, sectors=65536):
     wide=not fat
     if wide:
         fat,=struct.unpack_from('<I',volume,36)
-    fail_unless(sector==512 and total==sectors and cluster>0 and copies==2 and fat>0,'EFI BPB')
+    fail_unless(sector==512 and (total==sectors or (sectors==1048576 and total==1048572 and wide)) and cluster>0 and copies==2 and fat>0,'EFI BPB')
     clusters=(total-reserved-copies*fat-(roots*32+511)//512)//cluster
     width=4 if wide else 2
     fail_unless((clusters>=65525 if wide else 4085<=clusters<65525) and (clusters+2)*width<=fat*sector,'FAT bounds')
