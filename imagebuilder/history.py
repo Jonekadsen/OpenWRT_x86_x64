@@ -65,6 +65,7 @@ def exercise(c,r):
         verify(c,r,'seed','mkdir -p /etc/openclash /etc/config/lucky.daji && echo keep >/etc/config/lucky.daji/test42 && dd if=/dev/urandom of=/etc/openclash/history.bin bs=1M count=60 && sha256sum /etc/openclash/history.bin /etc/config/lucky.daji/test42 >/etc/hsums && printf "/etc/hsums\\n/etc/openclash/history.bin\\n/etc/config/lucky.daji/test42\\n" >>/etc/sysupgrade.conf && uci set openclash.config.enable=0 && uci commit openclash')
         verify(c,r,'read image',f'head -c {fw.stat().st_size} /dev/vdb >/tmp/fw.img.gz && echo "{target}  /tmp/fw.img.gz" | sha256sum -c')
         c.sendline(f'sh /tmp/helper --legacy /tmp/fw.img.gz {target}')
+        c.expect_exact('/tmp/fw.img.gz',timeout=20)
         fail_unless(c.expect(['Upgrade completed',r'root@[^:]+:~# '],timeout=360)==0,'legacy migration')
         c.expect(q.pexpect.EOF,timeout=120)
         r['upgrade']='pass'

@@ -32,7 +32,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: immortalwrt-${{ github.ref }}
+  group: immortalwrt-${{ github.ref }}-${{ inputs.check == 'build' && github.sha || 'updates' }}
   cancel-in-progress: false
 
 jobs:

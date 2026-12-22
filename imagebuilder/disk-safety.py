@@ -52,7 +52,7 @@ with tempfile.TemporaryDirectory() as tmp:
     work=Path(tmp)
     reason='ambiguous root'
     attempt('duplicate',refusal,duplicate=True)
-    for bus in ['sata','nvme']:
+    for bus in ['sata','nvme','scsi']:
         attempt(bus,normal,controller=bus)
     attempt('snapshot',normal)
     run('qemu-img','create','-f','qcow2','-F','qcow2','-b',work/'snapshot.qcow2',work/'mark.qcow2')
@@ -65,6 +65,26 @@ with tempfile.TemporaryDirectory() as tmp:
     (work/'pending.qcow2').rename(work/'guard.qcow2')
     reason='pending Overlay'
     attempt('guard',refusal)
+    for name,cmd,reason in [
+        ('empty',': >/boot/pve.busy','unfinished transaction'),
+        ('gpt','echo PVE42:GPT >/boot/pve.busy','unfinished transaction'),
+        ('fs','echo PVE42:F2FS >/boot/pve.busy','unfinished transaction'),
+        ('restore','echo restoring >/boot/pve.restore','unfinished configuration restore'),
+        ('prepare','echo PVE42:prepare >/boot/pve.busy',None),
+        ('verified','echo PVE42:verified >/boot/pve.busy',None),
+        ('full','dd if=/dev/zero of=/boot/filler bs=64k count=512 2>/dev/null; test "$(df -k /boot | awk \'END {print $4}\')" -lt 256',None),
+    ]:
+        run('qemu-img','create','-f','qcow2','-F','qcow2','-b',work/'snapshot.qcow2',work/(name+'.qcow2'))
+        def fault(c,r):
+            q.boot(c)
+            q.check(c,r,'inject',cmd+' && sync')
+            c.sendline('reboot')
+            if reason:
+                refusal(c,r)
+            else:
+                q.boot(c)
+                q.check(c,r,'recover','test ! -e /boot/pve.busy && pve-disk plan | grep write=0')
+        attempt(name,fault)
     (work/'snapshot.qcow2').rename(work/'rollback.qcow2')
     attempt('rollback',normal)
-fail_unless(len(checks)==9 and all(set(r.values())=={'pass'} for r in checks.values()),'Disk safety matrix')
+fail_unless(len(checks)==17 and all(set(r.values())=={'pass'} for r in checks.values()),'Disk safety matrix')

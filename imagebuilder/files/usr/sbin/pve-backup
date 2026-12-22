@@ -27,6 +27,7 @@ if [ "$1" = --legacy ]; then
     [ "$#" = 3 ] && [ "$(digest "$2")" = "$3" ] || die image
     sysupgrade -T "$2"
     gzip -t "$2"
+    gzip -dc "$2" | head -c 33816576 | strings | grep -q PVE42-TRANSFER-V1-FAT10 || die 'unsupported target protocol'
 else
     pve-disk plan
 fi

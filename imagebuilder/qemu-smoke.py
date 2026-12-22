@@ -244,6 +244,7 @@ def run_guest(image, serial_log, ovmf, exercise, *, disk=None, payload=None, no_
         shutil.copyfile(vars_image, variables)
         boot_device = {
             'virtio': 'virtio-blk-pci,drive=disk,bootindex=1',
+            'scsi': 'scsi-hd,bus=scsi0.0,drive=disk,bootindex=1',
             'sata': 'ide-hd,bus=ide.0,drive=disk,bootindex=1',
             'nvme': 'nvme,drive=disk,serial=PVE41,bootindex=1',
         }[controller]
@@ -257,6 +258,8 @@ def run_guest(image, serial_log, ovmf, exercise, *, disk=None, payload=None, no_
                      '-device', 'virtserialport,chardev=ga,name=org.qemu.guest_agent.0',
                      '-netdev', 'user,id=lan,restrict=on,ipv4=off,ipv6=on', '-device', 'virtio-net-pci,netdev=lan,mac=52:54:00:11:01:01,romfile=',
                      '-netdev', 'user,id=wan,restrict=on', '-device', 'igb,netdev=wan,mac=52:54:00:11:01:02,romfile=']
+        if controller=='scsi':
+            arguments[0:0]=['-device','virtio-scsi-pci,id=scsi0']
         if vault:
             arguments += ['-drive', f'if=none,id=vault,format=raw,file={vault}',
                           '-device', 'virtio-blk-pci,drive=vault']

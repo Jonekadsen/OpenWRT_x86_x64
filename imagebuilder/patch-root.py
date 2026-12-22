@@ -26,6 +26,11 @@ patch('sbin/sysupgrade','[ $TEST -eq 1 ] || create_backup_archive "$CONF_TAR" ||
         cp /tmp/pve-upgrade/config.tgz "$CONF_TAR" || exit 1
     fi''')
 patch('sbin/sysupgrade','install_bin /sbin/upgraded','''if [ "$SAVE_CONFIG" = 1 ]; then
+    gzip -t "$IMAGE" || exit 1
+    gzip -dc "$IMAGE" | head -c 33816576 | strings | grep -q PVE42-TRANSFER-V1-FAT10 || {
+        echo "Unsupported target backup protocol" >&2
+        exit 1
+    }
     [ "$(wc -c <"$CONF_TAR")" -le 8388608 ] &&
         gzip -t "$CONF_TAR" && tar -tzf "$CONF_TAR" >/tmp/pve-check &&
         test -s /tmp/pve-check && sha256sum "$CONF_TAR" || exit 1

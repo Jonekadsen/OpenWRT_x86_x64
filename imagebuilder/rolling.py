@@ -48,6 +48,7 @@ def exercise(c,r):
     verify(c,r,'random data',f'dd if=/dev/urandom of=/etc/openclash/roll.bin bs=1M count={sizes[index]} && sha256sum /etc/openclash/roll.bin /etc/config/lucky.daji/fixture >/etc/rolling.sums && sync')
     verify(c,r,'firmware',f'head -c {fw.stat().st_size} /dev/vdc >/tmp/fw.img.gz && echo "{report["target"]}  /tmp/fw.img.gz" | sha256sum -c && sysupgrade -T /tmp/fw.img.gz')
     c.sendline('sysupgrade /tmp/fw.img.gz')
+    c.expect_exact('/tmp/fw.img.gz',timeout=20)
     if c.expect(['Upgrade completed',r'root@[^:]+:~# '],timeout=480):
         raise ValueError('sysupgrade aborted')
     c.expect(q.pexpect.EOF,timeout=100)

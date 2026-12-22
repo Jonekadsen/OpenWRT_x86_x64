@@ -41,8 +41,28 @@ def layout(disk):
                     backup_lba=last, pmbr_sectors=last, unused_on_2GiB=2**31-size)
 
 
+def fat_budget(disk):
+    with disk.open('rb') as f:
+        f.seek(512*512)
+        volume=f.read(65536*512)
+    sector,cluster,reserved,copies,roots,total=struct.unpack_from('<HBHBHH',volume,11)
+    total=total or struct.unpack_from('<I',volume,32)[0]
+    fat,=struct.unpack_from('<H',volume,22)
+    fail_unless(sector==512 and 0<total<=65536 and cluster>0 and copies>=1 and fat>0,'EFI BPB')
+    clusters=(total-reserved-copies*fat-(roots*32+511)//512)//cluster
+    fail_unless(4085<=clusters<65525 and (clusters+2)*2<=fat*sector,'Expected FAT16')
+    table=volume[reserved*sector:(reserved+fat)*sector]
+    for i in range(1,copies):
+        first=(reserved+i*fat)*sector
+        fail_unless(volume[first:first+fat*sector]==table,'EFI FAT copies differ')
+    free=struct.unpack_from(f'<{clusters}H',table,4).count(0)*cluster*sector
+    fail_unless(free>=10*1024*1024 and b'PVE42-TRANSFER-V1-FAT10' in volume, 'EFI capacity or transfer protocol')
+    return free
+
+
 def metrics(ib, output, disk, raw, current):
     report = layout(disk)
+    report["efi_free_bytes"]=fat_budget(disk)
     apk = ib/'staging_dir/host/bin/apk'
     records = {}
     for row in (output/'resolved-apks.txt').read_text().splitlines():
