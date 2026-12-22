@@ -15,16 +15,19 @@ def cycle(console, checks, resets):
     for index in range(resets + 1):
         # The early console is available before even kmodloader on a cold start.
         # Wait for the kernel bridge event before starting service assertions.
-        console.expect(r'Please press Enter to activate this console', timeout=240)
+        if console.expect(['Please press Enter to activate this console','pve-disk STOP:','PVE STOP:'],timeout=240):
+            raise ValueError('Preinit refused startup')
         console.expect(r'br-lan: port [0-9]+\(eth0\) entered forwarding state', timeout=180)
         console.sendline('')
         console.expect(r'root@[^:\r\n]+:[^\r\n]*# ', timeout=60)
         label = 'cold' if index == 0 else f'warm {index}'
         qemu.check(console, checks, label,
-                   'for i in $(seq 1 25); do test -d /sys/firmware/efi && '
+                   'for i in $(seq 1 25); do test -d /sys/firmware/efi && test "$(readlink /overlay/.fs_state)" = 2 && '
                    f'grep -q " /rom squashfs " /proc/mounts && test "$(uname -r)" = {RELEASE["kernel"].split("~")[0]} && '
                    'ip addr show br-lan | grep -Fq 10.10.10.2/24 && pidof dnsmasq && pidof dropbear && '
                    'pidof uhttpd && nft list table inet fw4 >/dev/null && exit 0; sleep 1; done; exit 1')
+        if checks[label] != 'pass':
+            raise ValueError('Incomplete system initialization, refusing premature reset')
         if index < resets:
             console.sendline('reboot')
 

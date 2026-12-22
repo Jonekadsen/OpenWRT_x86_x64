@@ -155,7 +155,19 @@ fi
 
 if command -v pve-disk >/dev/null; then
     check 'GPT 双表、根分区归属及 F2FS loop 映射' pve-disk --dry-run
-    check '无中断事务' test ! -e /boot/pve.busy
+    check '无活动迁移票据及临时事务' sh -c '
+        for file in /boot/pve.busy* /boot/pve.restore* /etc/pve-transfer; do
+            if [ -e "$file" ]; then exit 1; fi
+        done
+        test "$(readlink /overlay/.fs_state)" = 2'
+    check '系统启动分区为 512 MiB' sh -c '
+        dev=$(awk '"'"'$2=="/boot" && $3=="vfat" {print $1}'"'"' /proc/mounts)
+        test -b "$dev" && test "$(cat /sys/class/block/${dev##*/}/size)" = 1048576'
+    if blkid -c /dev/null -t LABEL=PVE-XFER -o device 2>/dev/null | grep -q .; then
+        echo 'MANUAL 迁移盘仍在，完成业务复验后正常关机再分离'
+    else
+        echo 'MANUAL 核对 PVE 硬件列表并复验单盘冷启动，保留 EFI Disk'
+    fi
     check '磁盘工具齐备' sh -c 'command -v fsck.f2fs && command -v resize.f2fs && command -v losetup'
     check '无待执行的分区写入' sh -c 'pve-disk plan | grep -q "write=0"'
     check 'Overlay 实际可读写挂载' awk '$2=="/overlay" && $3=="f2fs" && $4~/^rw,/ {ok=1} END{exit !ok}' /proc/mounts
