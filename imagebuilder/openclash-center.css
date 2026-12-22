@@ -1,0 +1,10 @@
+
+/* PVE-OPENCLASH-CENTER-FIX */
+@media (min-width: 769px) {
+    .oc .core-status-row .core-main-controls {
+        justify-content: center !important;
+    }
+    .oc .core-status-row .core-status-toggle {
+        flex: 0 0 auto !important;
+    }
+}

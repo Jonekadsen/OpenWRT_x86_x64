@@ -1,0 +1,68 @@
+"""Seven real x86 sysupgrades using one VM and one dedicated external vault."""
+import importlib
+import json
+from pathlib import Path
+import sys
+import tempfile
+from build import run, checksum, fail_unless
+from fixture import database
+
+q = importlib.import_module('qemu-smoke')
+out = Path(sys.argv[1]).resolve()
+image, = out.glob('*.qcow2')
+fw, = out.glob('*.img.gz')
+sizes = [1,8,24,32,60,128,256]
+report = dict(target=checksum(fw), qcow2=checksum(image), cases={})
+
+
+def verify(c,r,key,cmd,timeout=100):
+    fail_unless(len(cmd.encode()) < 470,key)
+    c.sendline(f"( {cmd} ); printf '\\n__QEMU_%s__\\n' \"$?\"")
+    c.expect(q.STATUS,timeout=timeout)
+    if int(c.match.group(1)):
+        print(c.before, flush=True)
+        raise ValueError(key)
+    r[key]='pass'
+    print(key,flush=True)
+
+
+def exercise(c,r):
+    q.boot(c)
+    verify(c,r,'ready','for n in $(seq 1 75); do test "$(readlink /overlay/.fs_state)" = 2 && pidof dnsmasq && pidof lucky && pidof dropbear && pidof uhttpd && exit 0; sleep 1; done; exit 1')
+    verify(c,r,'GPT and F2FS','pve-disk plan | grep "GPT_backup=4194303 .*write=0" && test ! -e /boot/pve.busy && test ! -e /boot/pve.restore && grep -q " /overlay f2fs " /proc/mounts')
+    if index:
+        verify(c,r,'previous records',f'sha256sum -c /etc/rolling.sums && grep -q roll{index} /etc/crontabs/root && test "$(uci get network.lan.ipaddr)" = 10.10.10.{index+2} && test "$(uci get luci.main.mediaurlbase)" = /luci-static/argon && test "$(uci get openclash.config.enable)" = 0')
+        verify(c,r,'SQLite',f'test "$(sqlite3 /etc/openlist/data.db "pragma quick_check;pragma integrity_check;pragma foreign_key_check;select count(*) from x_users;select count(*) from x_storages;select count(*) from x_setting_items;")" = "$(printf "ok\\nok\\n1\\n2\\n{index}")"')
+    if index==len(sizes):
+        c.sendline('poweroff')
+        c.expect(q.pexpect.EOF,timeout=120)
+        return
+    if not index:
+        verify(c,r,'config','mkdir -p /etc/openlist /etc/openclash /etc/config/lucky.daji && echo /etc/rolling.sums >>/etc/sysupgrade.conf && uci set openclash.config.enable=0 && uci commit openclash')
+        data=database()
+        for j in range(0,len(data),320):
+            verify(c,r,f'database {j}',f'echo {data[j:j+320]} >>/tmp/db64')
+        verify(c,r,'import','base64 -d /tmp/db64 | gzip -dc >/etc/openlist/data.db')
+    n=index+1
+    verify(c,r,'change settings',f'uci set network.lan.ipaddr=10.10.10.{n+2} && uci commit network && echo "13 4 * * * /bin/true # roll{n}" >>/etc/crontabs/root && echo roll{n} >/etc/config/lucky.daji/fixture && sqlite3 /etc/openlist/data.db "insert into x_setting_items(key,value) values (\x27roll{n}\x27,\x27test\x27);"')
+    verify(c,r,'random data',f'dd if=/dev/urandom of=/etc/openclash/roll.bin bs=1M count={sizes[index]} && sha256sum /etc/openclash/roll.bin /etc/config/lucky.daji/fixture >/etc/rolling.sums && sync')
+    verify(c,r,'firmware',f'head -c {fw.stat().st_size} /dev/vdc >/tmp/fw.img.gz && echo "{report["target"]}  /tmp/fw.img.gz" | sha256sum -c && sysupgrade -T /tmp/fw.img.gz')
+    c.sendline('sysupgrade /tmp/fw.img.gz')
+    if c.expect(['Upgrade completed',r'root@[^:]+:~# '],timeout=480):
+        raise ValueError('sysupgrade aborted')
+    c.expect(q.pexpect.EOF,timeout=100)
+    r['upgrade']='pass'
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    vault=Path(tmp)/'vault'
+    disk=Path(tmp)/'system.qcow2'
+    run('truncate','-s','2G',vault)
+    run('mkfs.ext4','-q','-F','-L','PVE-XFER',vault)
+    for index,size in enumerate(sizes+[0]):
+        log=out/f'rolling-{index}.log'
+        result=q.run_guest(image,log,Path('/usr/share/OVMF'),exercise,disk=disk,
+                           accelerator='kvm',vault=vault,payload=fw if size else None,no_reboot=bool(size))
+        report['cases'][str(size)]=result
+        (out/'rolling.json').write_text(json.dumps(report,indent=2))
+        fail_unless(result and set(result.values())=={'pass'} and ('upgrade' if size else 'SQLite') in result,str(size))

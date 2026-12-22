@@ -70,7 +70,7 @@ jobs:
       (needs.discover.result == 'success' && needs.discover.outputs.changed == 'yes' &&
       !inputs.retest_run_id && !inputs.test_lucky_sdk))
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
       OUTPUT: ${{ github.workspace }}/firmware-output
     steps:
@@ -154,8 +154,21 @@ jobs:
       - name: 对比 PVE 体积基线与软件包增量
         run: python3 imagebuilder/volume.py "$OUTPUT"
 
+      - name: KVM 七轮大容量保留配置升级
+        id: rolling
+        run: |
+          sudo usermod -aG kvm "$USER"
+          sg kvm -c 'python3 -u imagebuilder/rolling.py "$OUTPUT"'
+      - name: 保存滚动升级诊断
+        if: always() && steps.rolling.outcome != 'skipped'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: rolling-diagnostics
+          path: firmware-output/rolling*
+          retention-days: 7
+
       - name: Phase3 历史镜像校验
-        if: inputs.test_reference_upgrade
+        if: "!cancelled() && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success') && (inputs.test_reference_upgrade || needs.discover.outputs.changed == 'yes')"
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -163,7 +176,7 @@ jobs:
           echo "f6af8e0ebe5957457bbdc9b76a1c0ad70a76a8dba1ec2477f2f9226772c33363  $RUNNER_TEMP/phase3.zip" | sha256sum -c
 
       - name: KVM Phase3 SATA 保留配置及重复升级
-        if: inputs.test_reference_upgrade
+        if: "!cancelled() && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success') && (inputs.test_reference_upgrade || needs.discover.outputs.changed == 'yes')"
         run: |
           sudo usermod -aG kvm "$USER"
           sg kvm -c 'python3 -u imagebuilder/phase3-sata.py "$OUTPUT" "$RUNNER_TEMP/phase3.zip"'
@@ -215,6 +228,7 @@ jobs:
       - name: 归档本地验收工具
         if: always()
         run: |
+          cp imagebuilder/files/usr/sbin/pve-backup "$OUTPUT/"
           cp imagebuilder/{accept.sh,boot-probe.sh,MIGRATION.md,TRANSLATIONS.md,PACKAGE-DIFF.md,PHASE4.md,DISK.md} "$OUTPUT/"
           if [[ -d reports ]]; then
             cp reports/*-update.json imagebuilder/feed-inventory.json.gz "$OUTPUT/"

@@ -275,6 +275,9 @@ def configure_image(work, ib):
     version_rule = '$(if $(findstring =,$(pkg)),$(eval pkg_ver:==$(lastword $(subst =, ,$(pkg)))))'
     builder_makefile.write_text(replace_once(builder_makefile.read_text(), version_rule,
                                             version_rule[:-1] + ',$(eval pkg_ver:=))'))
+    marker = '$(call prepare_rootfs,$(TARGET_DIR),$(USER_FILES),$(DISABLED_SERVICES))'
+    builder_makefile.write_text(replace_once(builder_makefile.read_text(), marker,
+        marker + f'\n\tpython3 "{HERE}/patch-root.py" "$(TARGET_DIR)"'))
     makefile = ib / 'target/linux/x86/image/Makefile'
     old = '\t-$(CP) $(STAGING_DIR_ROOT)/boot/. $@.boot/boot/\n'
     new = '\tif [ -d $(STAGING_DIR_ROOT)/boot ]; then $(CP) $(STAGING_DIR_ROOT)/boot/. $@.boot/boot/; fi\n'

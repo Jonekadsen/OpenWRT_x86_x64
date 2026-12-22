@@ -5,6 +5,13 @@ cd /etc/openclash
 rom=/rom/etc/openclash/core/clash_meta
 [ -x "$rom" ] || exit 1
 # Keep restored user data outside active paths. Never execute the restored binary.
+# Preserve an explicit Smart selection and its model on a configured upgrade.
+if [ "$(uci -q get openclash.config.smart_enable || true)" = 1 ] &&
+   [ -x core/clash_meta ] && [ "$(head -c 4 core/clash_meta | hexdump -v -e '4/1 "%02x"')" = 7f454c46 ] && [ ! -L core/clash_meta ] &&
+   ! cmp -s core/clash_meta "$rom"; then
+    logger -t openclash 'Preserving user-selected Smart core and model'
+    exit 0
+fi
 backup=
 for path in core/clash_meta Model.bin; do
     [ -L "$path" ] || [ -f "$path" ] || continue

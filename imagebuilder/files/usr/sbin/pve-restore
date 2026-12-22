@@ -1,0 +1,37 @@
+#!/bin/sh
+set -eu
+umask 077
+# Called after mount_root, before any configuration from the archive is executed.
+src=/boot/sysupgrade.tgz
+gzip -t "$src"
+tar -tzf "$src" >/tmp/pve.members
+test -s /tmp/pve.members
+if grep -Fxq etc/pve-transfer /tmp/pve.members; then
+    test "$(wc -l </tmp/pve.members)" = 1
+    tar -xOzf "$src" etc/pve-transfer >/tmp/pve.ticket
+    grep -Eq '^[0-9a-fA-F-]{36} transfer\.[A-Za-z0-9]{6} [a-f0-9]{64} [0-9]{1,9}$' /tmp/pve.ticket
+    read -r uuid name hash expanded </tmp/pve.ticket
+    dev=$(blkid -c /dev/null -t "UUID=$uuid" -o device)
+    test -b "$dev" && test ! -e "/sys/class/block/${dev##*/}/partition" || exit 1
+    test "$(blkid -c /dev/null -s LABEL -o value "$dev")" = PVE-XFER
+    mkdir -p /tmp/pve-read
+    mount -t ext4 -o ro,noload,nosuid,nodev,noexec "$dev" /tmp/pve-read
+    src=/tmp/pve-read/$name/config.tgz
+    test ! -L "/tmp/pve-read/$name" && test ! -L "$src" || exit 1
+    echo "$hash  $src" | sha256sum -c
+    gzip -t "$src"
+    tar -tzf "$src" >/tmp/pve.members
+    test "$(gzip -dc "$src" | wc -c)" = "$expanded"
+else
+    expanded=$(gzip -dc "$src" | wc -c)
+fi
+test "$expanded" -le 536870912
+test "$(df -k /overlay | awk 'END {print $4}')" -gt $((expanded/1024+32768))
+if grep -Eq '(^/|(^|/)\.\.(/|$))' /tmp/pve.members; then exit 1; fi
+# Keep the original on FAT or the vault until completion. No second copy on Overlay.
+ln -s "$src" /sysupgrade.tgz
+echo restoring >/boot/boot/pve.restore.new
+sync
+mv /boot/boot/pve.restore.new /boot/boot/pve.restore
+sync
+test "$(cat /boot/boot/pve.restore)" = restoring

@@ -229,7 +229,7 @@ def check_preserved_config(console, results):
           'grep -E "Step [0-9]|Error" /tmp/openclash.log | tail -12; exit 1')
 
 
-def run_guest(image, serial_log, ovmf, exercise, *, disk=None, payload=None, no_reboot=False, accelerator='tcg', controller='virtio', duplicate=False):
+def run_guest(image, serial_log, ovmf, exercise, *, disk=None, payload=None, no_reboot=False, accelerator='tcg', controller='virtio', duplicate=False, vault=None):
     code = ovmf / 'OVMF_CODE_4M.fd'
     vars_image = ovmf / 'OVMF_VARS_4M.fd'
     if not code.exists():
@@ -257,6 +257,9 @@ def run_guest(image, serial_log, ovmf, exercise, *, disk=None, payload=None, no_
                      '-device', 'virtserialport,chardev=ga,name=org.qemu.guest_agent.0',
                      '-netdev', 'user,id=lan,restrict=on,ipv4=off,ipv6=on', '-device', 'virtio-net-pci,netdev=lan,mac=52:54:00:11:01:01,romfile=',
                      '-netdev', 'user,id=wan,restrict=on', '-device', 'igb,netdev=wan,mac=52:54:00:11:01:02,romfile=']
+        if vault:
+            arguments += ['-drive', f'if=none,id=vault,format=raw,file={vault}',
+                          '-device', 'virtio-blk-pci,drive=vault']
         if duplicate:
             arguments += ['-drive', f'if=none,id=clone,format=qcow2,file={image},readonly=on',
                           '-device', 'virtio-blk-pci,drive=clone']

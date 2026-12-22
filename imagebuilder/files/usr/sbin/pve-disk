@@ -10,6 +10,8 @@ case "$action" in
         echo "$action" >/boot/pve-mode.new
         mv /boot/pve-mode.new /boot/pve-mode
         sync
+        sync
+        test "$(cat "$dir/pve-mode")" = "$action" || fail mode
         echo "Next boot: $action"
         exit ;;
     *) fail "usage: pve-disk [plan|--dry-run|auto|gpt-only|disabled]" ;;
@@ -49,7 +51,22 @@ fi
 test -f "$dir/grub/grub.cfg" || fail GRUB
 mode=auto
 if [ -f "$dir/pve-mode" ]; then mode=$(cat "$dir/pve-mode"); fi
-test ! -e "$dir/pve.busy" || fail "unfinished transaction, restore snapshot"
+test ! -e "$dir/pve.restore" || fail "unfinished configuration restore"
+state=idle
+if [ -e "$dir/pve.busy" ]; then
+    state=$(cat "$dir/pve.busy")
+    case "$state" in
+        PVE42:prepare|PVE42:verified) ;;
+        *) fail "unfinished transaction ($state), restore snapshot" ;;
+    esac
+fi
+echo "transaction=$state"
+if [ "$action" = preinit ]; then
+    test ! -e /tmp/pve-efi/sysupgrade.tgz.new || fail "unfinished EFI transfer"
+    if [ -e /tmp/pve-efi/sysupgrade.tgz ]; then
+        gzip -t /tmp/pve-efi/sysupgrade.tgz && tar -tzf /tmp/pve-efi/sysupgrade.tgz >/tmp/pve-list && test -s /tmp/pve-list || fail archive
+    fi
+fi
 plan=$(pve-gpt plan "$disk" "$root" "$mode")
 set -- $plan
 test "$#" = 7 || fail plan
@@ -82,9 +99,27 @@ probe_ready() {
     test "$state" = 2 || fail "pending Overlay; offline recovery required"
 }
 if [ "$6" != 0 ]; then probe_ready "$5"; fi
+if [ "$state" != idle ]; then
+    test "$state" != PVE42:verified || test "$7" = 0 || fail "inconsistent completed transaction"
+    mount -o remount,rw /tmp/pve-efi
+    mv "$dir/pve.busy" "$dir/pve.last"
+    sync
+fi
 test "$7" = 1 || exit 0
+if [ "$(df -k /tmp/pve-efi | awk 'END {print $4}')" -lt 256 ]; then
+    echo 'PVE: insufficient EFI space, verified geometry retained'
+    exit 0
+fi
 mount -o remount,rw /tmp/pve-efi
-stage() { echo "$1" >"$dir/pve.busy"; sync; }
+stage() {
+    echo "PVE42:$1" >"$dir/pve.busy.new" || return 1
+    sync
+    test "$(cat "$dir/pve.busy.new")" = "PVE42:$1" || return 1
+    mv "$dir/pve.busy.new" "$dir/pve.busy" || return 1
+    sync
+    test "$(cat "$dir/pve.busy")" = "PVE42:$1"
+}
+stage prepare
 check_f2fs() {
     fsck.f2fs --dry-run -f "$1" </dev/null >/tmp/pve-fsck 2>&1 || { cat /tmp/pve-fsck; fail fsck; }
     cat /tmp/pve-fsck
@@ -129,6 +164,8 @@ if [ "$6" != 0 ] && [ "$3" != "$4" ]; then
     test "$6" = "$expected" || fail resize
     probe_ready "$5"
 fi
+stage verifying
+test "$(cat "$path/size")" = "$4" || fail verify
 stage verified
 mv "$dir/pve.busy" "$dir/pve.last"
 sync
