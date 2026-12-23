@@ -106,7 +106,7 @@ class WeeklyTests(unittest.TestCase):
             for p in images:
                 p.write_text(p.name)
             sha, disk = map(weekly.digest, images)
-            extras = [folder/'firmware.manifest']+[folder/k for k in weekly.PUBLIC]
+            extras = [folder/'firmware.manifest']+[folder/k for k in weekly.REQUIRED_REPORTS]
             for p in extras:
                 p.write_text('fixture')
             for name, value in {
@@ -145,4 +145,9 @@ class WeeklyTests(unittest.TestCase):
             with patch.object(weekly,'gh',api), patch.object(weekly,'validate_inventory'), \
                     patch.object(weekly,'tag_inputs'), patch.object(weekly,'summary'):
                 weekly.publish('owner/repo')
-            self.assertEqual(uploaded,images+extras)
+            self.assertEqual(uploaded, images)
+            (folder/'SHA256SUMS').unlink()
+            with patch.object(weekly,'gh',api), patch.object(weekly,'validate_inventory'), \
+                    self.assertRaisesRegex(ValueError, 'Actions archive incomplete'):
+                weekly.publish('owner/repo')
+            self.assertEqual(uploaded, images)
