@@ -35,6 +35,8 @@
 | **升级已有系统** | `…combined-efi.img.gz` | 保留压缩格式，先在克隆机上用 `sysupgrade -T` 检查兼容性 |
 | **新建 QEMU / KVM 虚拟机** | `…combined-efi.qcow2` | 作为已有磁盘导入，使用 UEFI 启动，首次启动接入隔离网络 |
 
+Release 只上传 IMG.GZ 和 QCOW2。完整验收报告、软件包清单、迁移助手和 `SHA256SUMS` 请从发布说明中的构建记录进入 **Actions → Artifacts** 下载，保留 30 天。
+
 下载后运行 `sha256sum 文件名`，与 GitHub 附件旁的 SHA256 核对。两个 **Source code** 压缩包用于查看构建源码和版本锁，不能刷写。
 
 > [!IMPORTANT]

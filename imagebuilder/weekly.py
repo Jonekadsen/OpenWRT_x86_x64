@@ -136,7 +136,7 @@ def verify_reboot(report, qcow_sha):
     require(all(set(row.values()) == {'pass'} for row in report['checks'].values()), 'Boot regression')
 
 
-PUBLIC = ('pve-backup','SHA256SUMS','migration-diff.md','package-compatibility-audit.md',
+REQUIRED_REPORTS = ('pve-backup','SHA256SUMS','migration-diff.md','package-compatibility-audit.md',
           'TEST-REPORT.md','MIGRATION.md','RECOVERY.md','PVE.md','accept.sh','build-info.json','plugins.json','openclash-ui.json','reboot.json',
           'plugins-lock.json','release-lock.json','disk-report.json','rolling.json','history.json')
 
@@ -214,11 +214,13 @@ def publish(repo):
     require(static.get('efi_bytes')==512<<20 and static.get('efi_free_bytes',0)>=480<<20,
             'Boot volume not verified')
     manifest, = folder.glob('*.manifest')
-    assets = [image, qcow, manifest] + [folder/name for name in PUBLIC]
-    require(all(p.is_file() and p.stat().st_size for p in assets),'Release package incomplete')
+    assets = [image, qcow]
+    # Validate the complete Actions archive, but publish only the two images.
+    required = assets + [manifest] + [folder/name for name in REQUIRED_REPORTS]
+    require(all(p.is_file() and p.stat().st_size for p in required),'Actions archive incomplete')
     completed = (folder / 'build-completed-at.txt').read_text().strip()
     title, notes = release_notes(info, completed)
-    notes += (f'\n[构建记录](https://github.com/{repo}/actions/runs/{run}) · `{info["commit"]}`\n\n'
+    notes += (f'\n[构建记录、验收报告与 SHA256SUMS（Actions 保留 30 天）](https://github.com/{repo}/actions/runs/{run}) · `{info["commit"]}`\n\n'
               '1. 新装使用 QCOW2 或 IMG.GZ。保留 PVE EFI Disk。\n'
               '2. 旧布局按 MIGRATION.md 在克隆机使用一次性助手。\n'
               '3. Phase 4.2 保留 VirtIO0 迁移盘，确认恢复及事务完成、正常关机后才可分离。保留 SATA0 和 EFI Disk。\n'
