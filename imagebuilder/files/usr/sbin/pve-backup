@@ -1,0 +1,129 @@
+#!/bin/sh
+# Can also be copied verbatim to a previous x86 image. Never format or partition storage.
+set -eu
+umask 077
+die() { echo "pve-backup: $*" >&2; exit 1; }
+free_k() { df -k "$1" | awk 'END {print $4}'; }
+digest() { sha256sum "$1" | cut -d' ' -f1; }
+dbcheck() {
+    [ -f "$1" ] || return 0
+    [ "$(sqlite3 -readonly "$1" 'PRAGMA quick_check; PRAGMA integrity_check; PRAGMA foreign_key_check;')" = "$(printf 'ok\nok')" ] || die SQLite
+}
+check() {
+    gzip -t "$1" || die gzip
+    tar -tzf "$1" >"$dst/list" || die tar
+    [ -s "$dst/list" ] || die empty
+    if grep -Eq '(^/|(^|/)\.\.(/|$)|^etc/pve-transfer$|^((www/luci-static/resources|usr/lib/lua/luci/view)/openclash/))' "$dst/list"; then die unsafe; fi
+    # BusyBox tar can accept a stream missing both final zero blocks.
+    gzip -dc "$1" | tail -c 1024 >"$dst/end"
+    [ "$(wc -c <"$dst/end")" = 1024 ] && [ "$(digest "$dst/end")" = "$(dd if=/dev/zero bs=1024 count=1 2>/dev/null | sha256sum | cut -d' ' -f1)" ] || die truncated
+}
+dst=/tmp/pve-upgrade
+case "${1:-}" in
+    --stop-services|--legacy) ;;
+    *) die 'usage: pve-backup --stop-services OR sh pve-backup --legacy /tmp/fw.img.gz SHA256' ;;
+esac
+if [ "$1" = --legacy ]; then
+    [ "$#" = 3 ] && [ "$(digest "$2")" = "$3" ] || die image
+    sysupgrade -T "$2"
+    gzip -t "$2"
+    gzip -dc "$2" | { head -c 537133056; cat >/dev/null; } | strings | grep -F PVE43-TRANSFER-V1-FAT480 >/dev/null || die 'unsupported target protocol'
+else
+    pve-disk plan
+fi
+[ "$(uci -q get lucky.@lucky[0].configdir || echo /etc/config/lucky.daji)" = /etc/config/lucky.daji ] || die 'custom Lucky path'
+mkdir -m 700 "$dst" || die 'previous attempt in /tmp/pve-upgrade; inspect it first'
+[ "$(free_k /tmp)" -gt 65536 ] || die tmp
+# Only an explicitly labelled dedicated whole ext4 disk. No partition on the boot drive.
+dev=$(blkid -c /dev/null -t LABEL=PVE-XFER -o device || true)
+if [ "$1" = --legacy ]; then
+    [ -n "$dev" ] || die 'first migration requires PVE-XFER'
+    if command -v pve-disk >/dev/null; then pve-disk plan; fi
+fi
+work=$dst
+if [ -n "$dev" ]; then
+    [ -b "$dev" ] && [ ! -e "/sys/class/block/${dev##*/}/partition" ] || die 'ambiguous or partitioned transfer disk'
+    [ "$(blkid -c /dev/null -s TYPE -o value "$dev")" = ext4 ] || die ext4
+    id=$(cat "/sys/class/block/${dev##*/}/dev")
+    case "${dev##*/}" in sd[a-z]*|vd[a-z]*|nvme[0-9]*n[0-9]*) ;; *) die 'unsupported vault' ;; esac
+    current=$(awk -v id="$id" '$3==id {print $5}' /proc/self/mountinfo)
+    if [ -n "$current" ]; then
+        echo "Transfer volume $dev already mounted at $current"
+        case "$current" in "/mnt/${dev##*/}"|/mnt/PVE-XFER) ;; *) die 'unexpected transfer mount' ;; esac
+        sync
+        umount "$current" || die 'transfer disk busy'
+    fi
+    mkdir "$dst/mnt"
+    mount -t ext4 -o nodev,nosuid,noexec "$dev" "$dst/mnt"
+    trap 'umount "$dst/mnt"' EXIT
+    work=$(mktemp -d "$dst/mnt/transfer.XXXXXX")
+fi
+for svc in cron netdata openclash lucky openlist; do
+    [ ! -x "/etc/init.d/$svc" ] || "/etc/init.d/$svc" stop
+done
+for n in $(seq 1 15); do
+    pidof netdata lucky openlist clash clash_meta mihomo >/dev/null || break
+    sleep 1
+done
+stopped() {
+    for app in netdata lucky openlist clash clash_meta mihomo; do
+        if pidof "$app" >/dev/null; then die "still running: $app"; fi
+    done
+}
+stopped
+db=/etc/openlist/data.db
+if [ -f "$db" ]; then
+    [ "$(sqlite3 "$db" 'PRAGMA wal_checkpoint(TRUNCATE);' | cut -d '|' -f 1)" = 0 ] || die WAL
+    dbcheck "$db"
+fi
+sync
+archive=$work/config.tgz
+sysupgrade -u -b "$archive"
+check "$archive"
+bytes=$(wc -c <"$archive")
+expanded=$(gzip -dc "$archive" | wc -c)
+[ "$expanded" -le 536870912 ] || die 'unpacked archive exceeds safe restore budget'
+[ "$(free_k "$work")" -gt $((expanded/1024+16384)) ] || die 'verification space'
+mkdir "$work/test"
+tar xzf "$archive" -C "$work/test"
+for path in /etc/openlist /etc/config/lucky.daji /etc/openclash /etc/crontabs /etc/config /etc/samba /etc/sysupgrade.conf; do
+    [ -e "$path" ] || continue
+    find "$path" -type f >"$dst/list"
+    while IFS= read -r file; do
+        if [ ! -e "$work/test$file" ] && cmp -s "$file" "/rom$file"; then continue; fi
+        cmp -s "$file" "$work/test$file" || die "backup content mismatch: $file"
+    done <"$dst/list"
+done
+dbcheck "$work/test$db"
+stopped
+hash=$(digest "$archive")
+[ "${#hash}" = 64 ] || die SHA256
+echo "Verified backup bytes=$bytes expanded=$expanded SHA256=$hash" | tee /dev/console
+if [ -n "$dev" ]; then
+    name=${work##*/}
+    uuid=$(blkid -c /dev/null -s UUID -o value "$dev")
+    [ -n "$uuid" ] && [ "$(blkid -c /dev/null -t "UUID=$uuid" -o device)" = "$dev" ] || die UUID
+    rm -rf "$work/test"
+    sync
+    umount "$dst/mnt"
+    trap - EXIT
+    mount -t ext4 -o ro,noload,nodev,nosuid,noexec "$dev" "$dst/mnt"
+    trap 'umount "$dst/mnt"' EXIT
+    [ "$(digest "$archive")" = "$hash" ] || die 'vault readback'
+    check "$archive"
+    umount "$dst/mnt"
+    trap - EXIT
+    mkdir "$dst/etc"
+    echo "$uuid $name $hash $expanded" >"$dst/etc/pve-transfer"
+    tar czf "$dst/config.tgz" -C "$dst" etc/pve-transfer
+    gzip -t "$dst/config.tgz"
+    echo "External backup $uuid/$name"
+else
+    rm -rf "$work/test"
+    [ "$(free_k /tmp)" -gt 32768 ] || die tmp
+fi
+sha256sum "$dst/config.tgz"
+if [ "$1" = --legacy ]; then
+    [ "$(digest "$2")" = "$3" ] || die 'image changed'
+    exec sysupgrade -f "$dst/config.tgz" "$2"
+fi

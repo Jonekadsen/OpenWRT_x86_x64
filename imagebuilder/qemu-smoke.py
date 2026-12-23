@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 import json
 import shlex
+import re
+import socket
 import shutil
 import sys
 import tempfile
@@ -8,19 +10,43 @@ from pathlib import Path
 
 import pexpect
 
-from build import RELEASE, fail_unless, run
+from build import HERE, RELEASE, fail_unless, run
 
 
 def boot(console):
-    console.expect(r'Please press Enter to activate this console', timeout=240)
+    result=console.expect([r'Please press Enter to activate this console',
+                           'pve-disk STOP: mount_root blocked','PVE STOP: configuration restore incomplete'], timeout=240)
+    if result:
+        raise ValueError('Preinit refused disk or restore, inspect serial log')
     console.sendline('')
-    console.expect(r'root@[^:\r\n]+:[^\r\n]*# ', timeout=60)
+    # First prompt may interleave with module logs. Only send blank lines
+    # until an actual root shell prompt is seen.
+    for _ in range(6):
+        if console.expect([r'root@[^:\r\n]+:[^\r\n]*# ',pexpect.TIMEOUT],timeout=10)==0:
+            break
+        console.sendline('')
+    else:
+        raise ValueError('Missing root prompt')
+
+
+    # Kernel chatter around the first prompt can drop UART input. Retry only
+    # this side-effect-free handshake, never an actual test or flash command.
+    for attempt in range(3):
+        console.sendline("        printf 'PVE%sOK\\n' SERIAL")
+        if console.expect(['PVESERIALOK',pexpect.TIMEOUT],timeout=4)==0:
+            return
+    raise ValueError('No reliable serial command echo')
+
+
+# Kernel messages may immediately follow the marker on the same serial line.
+# The echoed printf template contains %s, never a numeric status.
+STATUS = r'__QEMU_(\d+)__'
 
 
 def check(console, results, label, command):
     fail_unless(len(command.encode()) < 470, 'BusyBox console command too long: ' + label)
     console.sendline(f'( {command} ); printf \'\\n__QEMU_%s__\\n\' "$?"')
-    console.expect(r'\r*\n__QEMU_(\d+)__\r*\n', timeout=75)
+    console.expect(STATUS, timeout=75)
     code = int(console.match.group(1))
     results[label] = 'pass' if code == 0 else f'fail ({code})'
     print(f'{label} {results[label]}', flush=True)
@@ -30,6 +56,22 @@ def check(console, results, label, command):
 
 def file_command(path, *lines):
     return f'printf \'%s\\n\' {shlex.join(lines)} > {shlex.quote(path)}'
+
+
+def module_checks(console, results):
+    names = (HERE/'pve/retired-modules').read_text().split()
+    fail_unless(all(re.fullmatch('[a-z0-9_]+', x) for x in names), 'Invalid driver name')
+    check(console, results, 'No retired drivers in sysfs or lsmod',
+          'lsmod >/tmp/lsmod-check && grep -q "^igb " /tmp/lsmod-check || exit 1; '
+          f'for m in {" ".join(names)}; do test ! -d /sys/module/$m && '
+          '! grep -q "^$m " /tmp/lsmod-check || exit 1; done')
+    check(console, results, 'No module whiteouts or overlay module copies',
+          'd=/overlay/upper/lib/modules; test ! -d "$d" || '
+          '{ find "$d" -type c >/tmp/chars && find "$d" -name "*.ko*" >/tmp/kos && '
+          'test ! -s /tmp/chars && test ! -s /tmp/kos; }')
+    check(console, results, 'Fullcone NAT and firewall4',
+          'fw4 check && apk info -e kmod-nft-fullcone && '
+          'echo "table ip pveprobe { chain src { type nat hook postrouting priority 100; fullcone; }; }" | nft -c -f -')
 
 
 def smoke(console, results):
@@ -48,6 +90,21 @@ def smoke(console, results):
           'test "$(basename "$(readlink -f /sys/class/net/eth1/device/driver)")" = igb && '
           'test -n "$(uci get network.globals.ula_prefix)" && '
           'ip -6 addr show br-lan | grep -q inet6')
+    check(console, results, 'Expected guest CPU and no inactive backup core in ROM',
+          'grep -qw avx2 /proc/cpuinfo && test "$(find /rom/etc/openclash/core -type f | wc -l)" -eq 1')
+    module_checks(console, results)
+    check(console, results, 'No historical configs on clean boot',
+          'for x in ddns passwall passwall_server mosdns nikki; do test ! -e /etc/config/$x || exit 1; done')
+    check(console, results, 'Stock sysupgrade GPT detection',
+          '. /lib/functions.sh && . /lib/upgrade/common.sh && export_bootdevice && '
+          'export_partdevice diskdev 0 && export_partdevice rootdev 2 && test -b "/dev/$diskdev" && '
+          'test "$diskdev" = vda && test "$rootdev" = vda2')
+    check(console, results, 'Backup coverage and no module overlay',
+          'dirs="/etc/openlist /etc/config/lucky.daji /etc/openclash/custom /etc/crontabs"; '
+          'mkdir -p $dirs && for d in $dirs; do echo sample > "$d/pve-probe"; done; '
+          'sysupgrade -l >/tmp/pve-list || exit 1; for d in $dirs; do '
+          'grep -Fq "$d/pve-probe" /tmp/pve-list || exit 1; rm "$d/pve-probe"; done; '
+          '! grep -E "^/?(overlay/|lib/modules/)" /tmp/pve-list')
     check(console, results, 'PPP, PPPoE, TUN and nftables',
           'test -c /dev/ppp && test -c /dev/net/tun && test -x /lib/netifd/ppp-up && '
           'ls /usr/lib/pppd/*/*pppoe*.so >/dev/null && '
@@ -114,6 +171,11 @@ def smoke(console, results):
           'core=$!; for n in $(seq 1 15); do '
           'curl --noproxy "" -fsS -m 2 -x http://127.0.0.1:17890 http://10.10.10.2/ -o /tmp/proxy.html && '
           'test -s /tmp/proxy.html && { kill "$core"; exit 0; }; sleep 1; done; kill "$core"; exit 1')
+    plugins = json.loads((Path(sys.argv[1])/'plugins-lock.json').read_text())
+    lucky = plugins['lucky']
+    check(console, results, 'Signed Lucky executable equals official Linux archive',
+          f'echo "{lucky["binary_sha256"]}  /usr/bin/lucky" | sha256sum -c && '
+          f'apk info -e "lucky={lucky["minimum"]["lucky"]}"')
     check(console, results, 'Lucky procd service',
           'uci set lucky.@lucky[0].enabled=1 && '
           'uci set lucky.@lucky[0].configdir=/tmp/migration-lucky && /etc/init.d/lucky start && '
@@ -126,7 +188,7 @@ def smoke(console, results):
           'curl -fsS -m 2 http://127.0.0.1:16601/ -o /tmp/lucky.html && test -s /tmp/lucky.html && exit 0; '
           'sleep 1; done; exit 1')
     check(console, results, 'OpenList HTTP service with fresh database',
-          'openlist version && uci set openlist.@openlist[0].enabled=1 && '
+          f'openlist version | grep -F "Version: v{plugins["openlist"]["minimum"]["openlist"].split("-")[0]}" && uci set openlist.@openlist[0].enabled=1 && '
           'uci set openlist.@openlist[0].data_dir=/tmp/migration-openlist && /etc/init.d/openlist start && '
           'for n in $(seq 1 30); do wget -q -T 2 -O /dev/null http://127.0.0.1:5244/ && exit 0; '
           'sleep 1; done; exit 1')
@@ -144,13 +206,27 @@ def smoke(console, results):
           f'{client} && frpc -c /tmp/client.toml >/tmp/client.log 2>&1 & '
           'for n in $(seq 1 20); do curl -fsS -m 2 http://127.0.0.1:17001/ -o /tmp/forward.html && '
           'test -s /tmp/forward.html && exit 0; sleep 1; done; cat /tmp/client.log; exit 1')
+    check(console, results, 'Guest agent and F2FS overlay',
+          'for n in $(seq 1 30); do pidof qemu-ga && break; sleep 1; done; pidof qemu-ga && grep -q " /overlay f2fs " /proc/mounts && test -b /dev/vda2')
+    check(console, results, 'Fresh OpenClash enabled, no profile, network intact',
+          '/etc/init.d/openclash enabled && test "$(uci get openclash.config.enable)" = 1 && '
+          '! pidof clash && pidof dnsmasq && pidof dropbear && pidof uhttpd && nft list table inet fw4 >/dev/null')
+    fixture = file_command('/etc/openclash/config/pve.yaml', 'mode: rule',
+                           'proxies: [{name: local, type: http, server: 127.0.0.1, port: 8080}]',
+                           'proxy-groups: [{name: PVE, type: select, proxies: [DIRECT, local]}]',
+                           'rules: ["MATCH,PVE"]')
+    check(console, results, 'Local OpenClash boot profile',
+          f'mkdir -p /etc/openclash/config && {fixture} && /etc/init.d/openclash enabled')
+    check(console, results, 'Select synthetic OpenClash profile without changing the factory enable flag',
+          'uci set openclash.config.config_path=/etc/openclash/config/pve.yaml && '
+          'uci set openclash.config.china_ip_route=0 && uci set openclash.config.china_ip6_route=0 && '
+          'uci set openclash.config.disable_udp_quic=0 && uci set openclash.config.delay_start=0 && '
+          'uci commit openclash')
     check(console, results, 'Prepare saved configuration on disposable disk',
           'uci revert lucky; uci revert openlist; '
           'uci set network.lan.ipaddr=192.168.76.1 && uci set network.globals.ula_prefix=fd76:11:22::/48 && '
           'uci set system.@system[0].hostname=Preserved && uci set luci.main.mediaurlbase=/luci-static/bootstrap && '
           'uci commit && cp /rom/etc/uci-defaults/30_luci-theme-argon /etc/uci-defaults/ && sync')
-    console.sendline('poweroff')
-    console.expect(pexpect.EOF, timeout=180)
 
 
 def check_preserved_config(console, results):
@@ -162,7 +238,17 @@ def check_preserved_config(console, results):
           'test "$(uci get luci.main.mediaurlbase)" = /luci-static/bootstrap')
 
 
-def run_guest(image, serial_log, ovmf, exercise, *, disk=None, payload=None, no_reboot=False, accelerator='tcg'):
+    check(console, results, 'Restored OpenClash enable flag and profile',
+          'test "$(uci get openclash.config.enable)" = 1 && test -s /etc/openclash/config/pve.yaml')
+    console.expect(r'br-lan: port [0-9]+\(eth0\) entered forwarding state',timeout=150)
+    check(console, results, 'OpenClash init reached',
+          'for n in $(seq 1 55); do test -s /tmp/openclash.log && exit 0; sleep 1; done; exit 1')
+    check(console, results, 'OpenClash automatic core startup after cold boot',
+          'for n in $(seq 1 58); do pidof clash && exit 0; sleep 1; done; '
+          'grep -E "Step [0-9]|Error" /tmp/openclash.log | tail -12; exit 1')
+
+
+def run_guest(image, serial_log, ovmf, exercise, *, disk=None, payload=None, no_reboot=False, accelerator='tcg', controller='virtio', duplicate=False, vault=None, browser_port=None, browser_ip=2):
     code = ovmf / 'OVMF_CODE_4M.fd'
     vars_image = ovmf / 'OVMF_VARS_4M.fd'
     if not code.exists():
@@ -175,14 +261,34 @@ def run_guest(image, serial_log, ovmf, exercise, *, disk=None, payload=None, no_
         if not disk.exists():
             run('qemu-img', 'create', '-f', 'qcow2', '-F', 'qcow2', '-b', image, disk, '2G')
         shutil.copyfile(vars_image, variables)
-        arguments = ['-machine', 'q35', '-accel', accelerator, '-cpu', 'host' if accelerator == 'kvm' else 'max', '-smp', '4', '-m', '2048',
+        boot_device = {
+            'virtio': 'virtio-blk-pci,drive=disk,bootindex=1',
+            'scsi': 'scsi-hd,bus=scsi0.0,drive=disk,bootindex=1',
+            'sata': 'ide-hd,bus=ide.0,drive=disk,bootindex=1',
+            'nvme': 'nvme,drive=disk,serial=PVE41,bootindex=1',
+        }[controller]
+        arguments = ['-machine', 'q35', '-accel', accelerator, '-cpu', 'host' if accelerator == 'kvm' else 'Haswell-noTSX', '-smp', '4', '-m', '2048',
                      '-display', 'none', '-vga', 'none', '-monitor', 'none', '-serial', 'stdio',
                      '-drive', f'if=pflash,format=raw,readonly=on,file={code}',
                      '-drive', f'if=pflash,format=raw,file={variables}',
                      '-drive', f'if=none,id=disk,format=qcow2,file={disk}',
-                     '-device', 'virtio-blk-pci,drive=disk,bootindex=1',
+                     '-device', boot_device,
+                     '-device', 'virtio-serial-pci', '-chardev', 'socket,path=' + temp + '/ga.sock,server=on,wait=off,id=ga',
+                     '-device', 'virtserialport,chardev=ga,name=org.qemu.guest_agent.0',
                      '-netdev', 'user,id=lan,restrict=on,ipv4=off,ipv6=on', '-device', 'virtio-net-pci,netdev=lan,mac=52:54:00:11:01:01,romfile=',
                      '-netdev', 'user,id=wan,restrict=on', '-device', 'igb,netdev=wan,mac=52:54:00:11:01:02,romfile=']
+        if browser_port:
+            lan=arguments.index('user,id=lan,restrict=on,ipv4=off,ipv6=on')
+            arguments[lan]=('user,id=lan,restrict=on,net=10.10.10.0/24,host=10.10.10.253,'
+                            f'hostfwd=tcp:127.0.0.1:{browser_port}-10.10.10.{browser_ip}:80')
+        if controller=='scsi':
+            arguments[0:0]=['-device','virtio-scsi-pci,id=scsi0']
+        if vault:
+            arguments += ['-drive', f'if=none,id=vault,format=raw,file={vault}',
+                          '-device', 'virtio-blk-pci,drive=vault']
+        if duplicate:
+            arguments += ['-drive', f'if=none,id=clone,format=qcow2,file={image},readonly=on',
+                          '-device', 'virtio-blk-pci,drive=clone']
         if no_reboot:
             arguments.append('-no-reboot')
         if payload is not None:
@@ -197,11 +303,26 @@ def run_guest(image, serial_log, ovmf, exercise, *, disk=None, payload=None, no_
             console.logfile_read = serial
             try:
                 exercise(console, results)
+                if exercise is smoke:
+                    with socket.socket(socket.AF_UNIX) as agent:
+                        agent.settimeout(8)
+                        agent.connect(temp + '/ga.sock')
+                        agent.sendall(b'{"execute":"guest-ping"}\n')
+                        response = json.loads(agent.makefile().readline())
+                        results['Guest Agent ping'] = 'pass' if response.get('return') == {} else 'fail'
+                    console.sendline('poweroff')
+                    console.expect(pexpect.EOF, timeout=180)
+            except (OSError, ValueError) as error:
+                results['Guest I/O'] = 'fail (' + str(error) + ')'
             except (pexpect.EOF, pexpect.TIMEOUT) as error:
                 results['Console'] = f'fail ({type(error).__name__})'
                 print(f'QEMU console ended or timed out after {len(results) - 1} checks', flush=True)
             finally:
                 console.close(force=True)
+    if exercise in (smoke, check_preserved_config) or serial_log.name == 'reference-after-upgrade-serial.log':
+        text = serial_log.read_text(errors='replace')
+        errors = re.findall(r'kmodloader: failed to open .*?\.ko|mount_root: failed to launch kmodloader', text)
+        results['Module scan ' + serial_log.stem] = 'fail' if errors else 'pass'
     return results
 
 

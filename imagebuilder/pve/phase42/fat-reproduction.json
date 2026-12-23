@@ -1,0 +1,11 @@
+{
+  "source_sha256": "3abda975e9b5b0b1a056f03960ef3bc1ec2676b6cf42c242f8515cb387d2a2d9",
+  "available_bytes": 24952832,
+  "synthetic_archive_bytes": 60471021,
+  "overflow": "Disk full",
+  "truncated_gzip_rejected": true,
+  "truncated_tar_rejected": true,
+  "forced_partial_state": true,
+  "empty_marker_possible": true,
+  "nonempty_marker_refused": true
+}

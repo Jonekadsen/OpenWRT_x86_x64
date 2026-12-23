@@ -6,7 +6,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from build import checksum, fail_unless, run
+from build import RELEASE, checksum, fail_unless, run
 
 qemu = importlib.import_module('qemu-smoke')
 
@@ -15,16 +15,19 @@ def cycle(console, checks, resets):
     for index in range(resets + 1):
         # The early console is available before even kmodloader on a cold start.
         # Wait for the kernel bridge event before starting service assertions.
-        console.expect(r'Please press Enter to activate this console', timeout=240)
+        if console.expect(['Please press Enter to activate this console','pve-disk STOP:','PVE STOP:'],timeout=240):
+            raise ValueError('Preinit refused startup')
         console.expect(r'br-lan: port [0-9]+\(eth0\) entered forwarding state', timeout=180)
         console.sendline('')
         console.expect(r'root@[^:\r\n]+:[^\r\n]*# ', timeout=60)
         label = 'cold' if index == 0 else f'warm {index}'
         qemu.check(console, checks, label,
-                   'for i in $(seq 1 25); do test -d /sys/firmware/efi && '
-                   'grep -q " /rom squashfs " /proc/mounts && test "$(uname -r)" = 6.12.103 && '
+                   'for i in $(seq 1 25); do test -d /sys/firmware/efi && test "$(readlink /overlay/.fs_state)" = 2 && '
+                   f'grep -q " /rom squashfs " /proc/mounts && test "$(uname -r)" = {RELEASE["kernel"].split("~")[0]} && '
                    'ip addr show br-lan | grep -Fq 10.10.10.2/24 && pidof dnsmasq && pidof dropbear && '
                    'pidof uhttpd && nft list table inet fw4 >/dev/null && exit 0; sleep 1; done; exit 1')
+        if checks[label] != 'pass':
+            raise ValueError('Incomplete system initialization, refusing premature reset')
         if index < resets:
             console.sendline('reboot')
 
@@ -33,7 +36,13 @@ output = Path(sys.argv[1]).resolve()
 ovmf = Path(sys.argv[2]) if len(sys.argv)>2 else Path('/usr/share/OVMF')
 image, = output.glob('*squashfs-combined-efi.qcow2')
 kvm = os.access('/dev/kvm',os.R_OK | os.W_OK)
-modes = ['tcg', 'kvm' if kvm else 'tcg,thread=single']
+# Recheck the same four-vCPU guest with serialized TCG translation on replay.
+# Retain multithreaded TCG for normal builds and keep both logs for diagnosis.
+modes = ['tcg,thread=single' if kvm and os.getenv('SERIAL_TCG') == 'true' else 'tcg',
+         'kvm' if kvm else 'tcg,thread=single']
+if os.getenv('PVE_WEEKLY') == 'true':
+    fail_unless(kvm, 'PVE release requires KVM')
+    modes = ['kvm']
 results = {'qemu':run('qemu-system-x86_64','--version',capture=True),'checks':{},
            'qcow2_sha256':checksum(image),'kvm':kvm,'machine':'q35','disk':'virtio-blk-pci',
            'ovmf':{f.name:checksum(f) for f in ovmf.glob('OVMF_*4M.fd')}}

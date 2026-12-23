@@ -1,0 +1,95 @@
+{
+  "target": "190f39ecbfb79ac604559555d4b65ee1f4612d21d7c083e42f1acc101a43c55c",
+  "qcow2": "17031f904a5fd1431eed5f65f601a5e3a54487b54516db37f6def983378c0a5c",
+  "cases": {
+    "1": {
+      "ready": "pass",
+      "GPT and F2FS": "pass",
+      "config": "pass",
+      "database 0": "pass",
+      "database 320": "pass",
+      "database 640": "pass",
+      "import": "pass",
+      "change settings": "pass",
+      "random data": "pass",
+      "firmware": "pass",
+      "upgrade": "pass"
+    },
+    "8": {
+      "ready": "pass",
+      "GPT and F2FS": "pass",
+      "previous records": "pass",
+      "SQLite": "pass",
+      "change settings": "pass",
+      "random data": "pass",
+      "firmware": "pass",
+      "upgrade": "pass"
+    },
+    "24": {
+      "ready": "pass",
+      "GPT and F2FS": "pass",
+      "previous records": "pass",
+      "SQLite": "pass",
+      "change settings": "pass",
+      "random data": "pass",
+      "firmware": "pass",
+      "upgrade": "pass"
+    },
+    "32": {
+      "ready": "pass",
+      "GPT and F2FS": "pass",
+      "previous records": "pass",
+      "SQLite": "pass",
+      "change settings": "pass",
+      "random data": "pass",
+      "firmware": "pass",
+      "upgrade": "pass"
+    },
+    "58": {
+      "ready": "pass",
+      "GPT and F2FS": "pass",
+      "previous records": "pass",
+      "SQLite": "pass",
+      "change settings": "pass",
+      "random data": "pass",
+      "firmware": "pass",
+      "upgrade": "pass"
+    },
+    "60": {
+      "ready": "pass",
+      "GPT and F2FS": "pass",
+      "previous records": "pass",
+      "SQLite": "pass",
+      "change settings": "pass",
+      "random data": "pass",
+      "firmware": "pass",
+      "upgrade": "pass"
+    },
+    "128": {
+      "ready": "pass",
+      "GPT and F2FS": "pass",
+      "previous records": "pass",
+      "SQLite": "pass",
+      "change settings": "pass",
+      "random data": "pass",
+      "firmware": "pass",
+      "upgrade": "pass"
+    },
+    "256": {
+      "ready": "pass",
+      "GPT and F2FS": "pass",
+      "previous records": "pass",
+      "SQLite": "pass",
+      "change settings": "pass",
+      "random data": "pass",
+      "firmware": "pass",
+      "upgrade": "pass"
+    },
+    "0": {
+      "ready": "pass",
+      "GPT and F2FS": "pass",
+      "previous records": "pass",
+      "SQLite": "pass"
+    }
+  }
+}

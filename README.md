@@ -10,9 +10,25 @@
 
 </div>
 
+## PVE 原生精简
+
+**Phase 4.3 · PVE 9.3.1 单盘实机验收通过**　[实机记录](imagebuilder/TEST-REPORT.md) · [单盘部署](imagebuilder/PVE.md) · [升级指南](imagebuilder/MIGRATION.md) · [故障恢复](imagebuilder/RECOVERY.md)
+
+| 当前环境 | 推荐操作 |
+| --- | --- |
+| 4.3 同布局，512 MiB 启动分区 | 在 LuCI 上传核验过的 IMG.GZ，勾选保留配置。常规升级无需迁移盘 |
+| 4.2 双盘，32 MiB 启动分区 | 先完整备份，用一次性助手过渡。恢复验收并正常关机后仅分离 VirtIO0 |
+| 全新 PVE | 导入 QCOW2，使用 Q35、OVMF、CPU host 和至少 2 GiB 系统盘。始终保留 EFI Disk |
+
+本版采用原生 OpenClash 界面和 Developer Alpha 核心。Lucky 3.10.0 Beta 是单独批准的官方签名包，仍属于预发布软件。其签名公钥、三个 APK、可执行文件及来源均锁定，其他 Beta 不获自动授权。
+
+[Phase 4 设计与限制](imagebuilder/PHASE4.md) · [实机软件包差异](imagebuilder/PACKAGE-DIFF.md) · [验收报告](imagebuilder/BUILD-REPORT.md)
+
+本分支面向 VirtIO LAN 和 Intel I210 WAN。以实机验证的 569 包为审核基线，保留 QEMU Guest Agent、CoreMark、RAMFree 和定时重启及其中文包。DDNS 由 Lucky 接管。升级前请核对 Lucky 版本与 OpenList 备份。
+
 ## 选择镜像
 
-打开 [最新 Release](https://github.com/Jonekadsen/OpenWRT_x86_x64/releases/latest)，展开 **Assets**。前两项是同一版固件，按使用场景选一个即可。
+打开 [最新 Release](https://github.com/Jonekadsen/OpenWRT_x86_x64/releases/latest)，展开 **Assets**。按扩展名选择同一版固件，按使用场景选一个即可。
 
 | 使用场景 | 下载文件 | 使用方式 |
 | :--- | :--- | :--- |
@@ -29,12 +45,12 @@
 | 项目 | 配置 |
 | :--- | :--- |
 | 系统 | ImmortalWrt 25.12 系列 · x86/64 generic · UEFI · SquashFS |
-| 存储与资源 | 1024 MiB 根分区 · 测试环境为 4 vCPU、2 GiB 内存、2 GiB 磁盘 |
+| 存储与资源 | 512 MiB FAT · 1024 MiB 基础根分区 · F2FS 自动扩容 · 测试环境为 4 vCPU、2 GiB 内存、2 GiB 磁盘 |
 | 管理 | `10.10.10.2/24` · 主机名 `OpenWrt` · Argon 主题 · LuCI 在线升级中文翻译 |
 | 网络 | VirtIO · Intel igb · PPPoE · IPv6 · Firewall4 / nftables |
-| 服务 | OpenClash · Lucky · OpenList · FRPS · Samba · Netdata · DDNS |
+| 服务 | OpenClash · Lucky · OpenList · FRPS · Samba · Netdata · Lucky DDNS |
 
-**OpenClash** 使用 Developer Alpha `linux-amd64-v3`。请确认宿主机支持 x86-64-v3，并向虚拟机透传相应 CPU 指令集。旧配置如含 `type: smart` 策略组，请先在副本上调整并验证。此版本不带 Smart 核心、蜂窝网络、WireGuard 或 UNet。
+**OpenClash** 新装默认开机自启。未配置时等待导入，保留配置升级沿用用户开关。使用 Developer Alpha `linux-amd64-v3`。请确认宿主机支持 x86-64-v3，并向虚拟机透传相应 CPU 指令集。旧配置如含 `type: smart` 策略组，请先在副本上调整并验证。此版本不带 Smart 核心、蜂窝网络、WireGuard 或 UNet。
 
 ## 从旧系统迁移
 
@@ -60,7 +76,7 @@
 | 模式 | 行为 |
 | --- | --- |
 | `weekly` | 执行完整检查，有更新且通过测试才发布 |
-| `build` | 使用仓库锁定版本构建，不发布 |
+| `build` | 默认只构建。仅 main 新构建可显式勾选发布、原版升级和重启矩阵，全部通过后才发布 |
 | `plugins` | 仅检查插件 |
 | `release` | 仅检查官方发行版与软件源 |
 

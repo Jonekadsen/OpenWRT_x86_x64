@@ -57,6 +57,11 @@ def restore(repo):
         data = base64.b64decode(blob['content'])
         oid = subprocess.check_output(['git', 'hash-object', '--stdin'], input=data).decode().strip()
         require(blob['sha'] == oid and oid, 'Tag blob mismatch: ' + name)
+        if name == 'plugins-lock.json':
+            version = json.loads(data)['lucky']['minimum']['lucky'].split('-')[0]
+            if tuple(map(int,version.split('.'))) < (3,10,0):
+                summary('旧发布低于 PVE Lucky 下限，使用本分支已审核插件锁')
+                continue
         (ROOT / name).write_bytes(data)
     validate_inventory(ROOT)
     summary('已核验上次发布的锁定文件和索引清单 ' + tag)
@@ -108,6 +113,9 @@ def tag_inputs(folder, tag):
         shutil.copyfile(folder / name, path)
         paths.append(str(path))
     subprocess.run(['git', 'add', '--', *paths], check=True)
+    if subprocess.run(['git','diff','--cached','--quiet'],check=False).returncode==0:
+        # A manual production build must tag the exact tested main commit.
+        return os.environ['GITHUB_SHA']
     tree = subprocess.check_output(['git', 'write-tree'], text=True).strip()
     identity = ['git', '-c', 'user.name=github-actions[bot]', '-c',
                 'user.email=41898282+github-actions[bot]@users.noreply.github.com']
@@ -115,6 +123,47 @@ def tag_inputs(folder, tag):
                                     '-m', 'Verified build inputs for ' + tag], text=True).strip()
     subprocess.run(['git', '-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential',
                     'push', 'origin', f'{commit}:refs/tags/{tag}'], check=True)
+    return commit
+
+
+def verify_reboot(report, qcow_sha):
+    require(report['qcow2_sha256'] == qcow_sha, 'Different reboot image')
+    for index in range(3):
+        expected = {'cold': 'pass'}
+        if index == 0:
+            expected.update({f'warm {n}':'pass' for n in range(1,4)})
+        require(report['checks'].get(f'kvm-{index}') == expected, 'KVM boot matrix incomplete')
+    require(all(set(row.values()) == {'pass'} for row in report['checks'].values()), 'Boot regression')
+
+
+PUBLIC = ('pve-backup','SHA256SUMS','migration-diff.md','package-compatibility-audit.md',
+          'TEST-REPORT.md','MIGRATION.md','RECOVERY.md','PVE.md','accept.sh','build-info.json','plugins.json','openclash-ui.json','reboot.json',
+          'plugins-lock.json','release-lock.json','disk-report.json','rolling.json','history.json')
+
+
+# Only the complete Lucky lock tested in 51191773310. This also pins the
+# publisher key, binary hash, SDK recipe and both translation/UI packages.
+APPROVED_LUCKY = "028a6320f782eeef91191764ac799406f4ec029880fc3a024f48e730a1019b01"
+
+
+def lucky_policy(lock, records, static):
+    url=lock['release_url']
+    stable=re.fullmatch(r'https://release[.]66666[.]host/v(\d+)[.](\d+)[.](\d+)/',url)
+    if stable:
+        require(tuple(map(int,stable.groups())) >= (3,10,0), 'Lucky downgrade')
+        require(not any('beta' in str(x).lower() for x in (lock,records)), 'Mixed Lucky release')
+        return False
+    encoded=json.dumps(lock,sort_keys=True,separators=(',',':')).encode()
+    require(hashlib.sha256(encoded).hexdigest()==APPROVED_LUCKY,'Unapproved Lucky prerelease')
+    require(static['lucky_binary']==lock['binary_sha256'],'Lucky executable mismatch')
+    for name,(relative,sha) in lock['apks'].items():
+        matches=[v for v in records if v['name']==name]
+        require(len(matches)==1 and matches[0]['sha256']==sha and
+                matches[0]['provenance']==url+relative and
+                relative.endswith('/'+name+'-'+matches[0]['version']+'.apk') and
+                matches[0]['arch']==('x86_64' if name=='lucky' else 'noarch'),
+                'Expected verified publisher APK: '+name)
+    return True
 
 
 def publish(repo):
@@ -135,19 +184,54 @@ def publish(repo):
         report = read(folder / name)
         require(set(report['checks'].values()) == {'pass'}, name)
     require(report['target_sha256'] == sha, 'Upgrade tested a different image')
+    rolling=read(folder/'rolling.json')
+    require(rolling['target']==sha and set(rolling['cases'])=={'1','8','24','32','58','60','128','256','0'}, 'Rolling coverage')
+    for size,checks in rolling['cases'].items():
+        require(set(checks.values())=={'pass'} and ('upgrade' if size!='0' else 'SQLite') in checks,'Rolling upgrade '+size)
+    history=read(folder/'history.json')
+    require(history['target']==sha and history['cases']['release-new']['restored']=='pass','Missing release upgrade')
+    current=json.loads(gh('api',f'repos/{repo}/releases/latest'))
+    require(any(a['id']==history['sources']['release'][0] and a['digest']=='sha256:'+history['sources']['release'][1]
+                for a in current['assets']), 'Release changed after test')
+    ui=read(folder/'openclash-ui.json')
+    require(ui['image']==sha and ui['files'] and ui['native'] is True,'OpenClash upstream UI')
     delta = read(folder / 'migration-diff.json')
     for key in ('missing_required','unexpected_explicit_removals','downgraded'):
         require(not delta[key], 'Review required: ' + key)
+    static = read(folder / 'pve-static.json')
+    require(static['img_sha256'] == sha and not static['uncovered'], 'PVE audit mismatch')
+    review = read(folder / 'pve-diff.json')
+    require(set(review['added']) <= {'f2fsck', 'losetup'} and not review['missing'] and not review['returned'], 'Review PVE package changes')
+    lucky=read(folder/'plugins-lock.json')['lucky']
+    beta=lucky_policy(lucky,[v for v in read(folder/'plugins.json') if 'lucky' in v['name']],static)
     validate_inventory(folder)
     qcow = folder / (image.name.removesuffix('.img.gz') + '.qcow2')
     require(qcow.name == info['qemu_image'] and digest(qcow) == trace['images']['qemu_image'],
             'QCOW2 provenance mismatch')
-    assets = [image, qcow]
+    verify_reboot(read(folder/'reboot.json'), trace['images']['qemu_image'])
+    require(sum('LuCI SHA256 and keep' in row for row in rolling['cases'].values())>=2,
+            'Native browser upgrades incomplete')
+    require(static.get('efi_bytes')==512<<20 and static.get('efi_free_bytes',0)>=480<<20,
+            'Boot volume not verified')
+    manifest, = folder.glob('*.manifest')
+    assets = [image, qcow, manifest] + [folder/name for name in PUBLIC]
+    require(all(p.is_file() and p.stat().st_size for p in assets),'Release package incomplete')
     completed = (folder / 'build-completed-at.txt').read_text().strip()
     title, notes = release_notes(info, completed)
+    notes += (f'\n[构建记录](https://github.com/{repo}/actions/runs/{run}) · `{info["commit"]}`\n\n'
+              '1. 新装使用 QCOW2 或 IMG.GZ。保留 PVE EFI Disk。\n'
+              '2. 旧布局按 MIGRATION.md 在克隆机使用一次性助手。\n'
+              '3. Phase 4.2 保留 VirtIO0 迁移盘，确认恢复及事务完成、正常关机后才可分离。保留 SATA0 和 EFI Disk。\n'
+              '4. 新布局下使用 LuCI 上传已核对 SHA256 的 IMG.GZ，保留配置。升级前做完整快照。\n')
+    if beta:
+        notes+='\n**Lucky 3.10.0 Beta**（3.10.0-r1）为单独审核的官方签名包。其他预发布版本不在授权范围内。\n'
+    notes+=f'\nIMG.GZ SHA256 `{sha}`\n\nQCOW2 SHA256 `{digest(qcow)}`\n'
     tag = title
     # An existing date is never force-pushed or overwritten.
-    tag_inputs(folder, tag)
+    commit = tag_inputs(folder, tag)
+    if commit == os.environ['GITHUB_SHA']:
+        subprocess.run(['git','-c','credential.helper=','-c','credential.helper=!gh auth git-credential',
+                        'push','origin',f'{commit}:refs/tags/{tag}'],check=True)
     gh('release','create',tag,'--repo',repo,'--verify-tag','--draft',
        '--title',title,'--notes',notes)
     for path in assets:
@@ -162,8 +246,11 @@ def publish(repo):
     for path in assets:
         require(hashes.get(path.name) == 'sha256:' + digest(path), 'Published digest mismatch: ' + path.name)
     require(published['tag_name'] == published['name'] == tag, 'Unexpected release date')
-    require(sorted(hashes) == [p.name for p in assets], 'Unexpected assets')
+    require(sorted(hashes) == sorted(p.name for p in assets), 'Unexpected assets')
     summary('已发布并核对附件摘要 ' + published['html_url'])
+    if 'GITHUB_OUTPUT' in os.environ and commit != os.environ['GITHUB_SHA']:
+        with open(os.environ['GITHUB_OUTPUT'], 'a') as stream:
+            print('verified_commit=' + str(commit), file=stream)
 
 
 if __name__ == '__main__':

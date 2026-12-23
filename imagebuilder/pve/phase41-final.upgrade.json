@@ -1,0 +1,21 @@
+{
+  "previous": "dc65a31bf4273fa53f52b5c3c1f1f05c738f3a1169c7c37e95f6a3b587701c10",
+  "target": "3abda975e9b5b0b1a056f03960ef3bc1ec2676b6cf42c242f8515cb387d2a2d9",
+  "checks": {
+    "before": {
+      "ready": "pass",
+      "disable and verify image": "pass",
+      "backup": "pass"
+    },
+    "after": {
+      "ready": "pass",
+      "switch and root": "pass",
+      "bad YAML fixture": "pass"
+    },
+    "bad": {
+      "ready": "pass",
+      "invalid YAML no network disruption": "pass",
+      "boot state": "pass"
+    }
+  }
+}

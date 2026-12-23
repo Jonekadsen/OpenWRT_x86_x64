@@ -1,13 +1,13 @@
 {
   "openclash": {
     "minimum": {
-      "luci-app-openclash": "0.48.024"
+      "luci-app-openclash": "0.48.025"
     },
     "github_repo": "vernesong/OpenClash",
     "reviewed_release": "v0.48.002",
     "source": [
-      "https://codeload.github.com/vernesong/OpenClash/tar.gz/c44feb081b9e260b52bb7f0d787e8fbe9b858307",
-      "5734c8c9ed70a4c7e81a11511e6a1d19aa13884b13ea921b09baba47a41ec970"
+      "https://codeload.github.com/vernesong/OpenClash/tar.gz/e3efce5989abe27bdcdeb1bf6869270b53837266",
+      "8e2e53573ab9d4200218b85542746382a4855d9fdb7e2161802b6c7bd11e9ce9"
     ],
     "developer": {
       "version": "alpha-gaf0c8cd",
@@ -19,36 +19,37 @@
   },
   "lucky": {
     "minimum": {
-      "lucky": "3.8.1-r1",
+      "lucky": "3.10.0-r1",
       "luci-app-lucky": "3.0.0-r31"
     },
-    "release_url": "https://release.66666.host/v3.8.1/",
+    "release_url": "https://release.66666.host/v3.10.0beta/",
     "key": [
-      "https://release.66666.host/v3.8.1/apk/lucky-apk-public.pem",
+      "https://release.66666.host/v3.10.0beta/apk/lucky-apk-public.pem",
       "b7cb9f636d0e21287da2197b7069d7630139df3476e0b14632e270211b7a1aa0"
     ],
     "apks": {
       "lucky": [
-        "apk/lucky/x86_64/lucky-3.8.1-r1.apk",
-        "c106e442e70c1f803e30cb8f4d7130117c32c727862c993c8e15073cc031015e"
+        "apk/lucky/x86_64/lucky-3.10.0-r1.apk",
+        "85edc7ea298346915bd9aa6875fa83a01ea5933969d6665ae915ba94fae2630a"
       ],
       "luci-app-lucky": [
         "apk/luci-app-lucky-3.0.0-r31.apk",
-        "8e772fcc3e1e1487691147de839322d01103abead520a8b94548fedd2ac1e322"
+        "45d9ee1a63c2c3aedb77d28283488ed8b3710afdccccb939366f4b9855e559d7"
       ],
       "luci-i18n-lucky-zh-cn": [
         "apk/luci-i18n-lucky-zh-cn-0.261104.04254.apk",
-        "e58ba8f20a85ca078bd377969bc6345e24758942b74dbc873dee2b791216a790"
+        "71072b63d1a0b482546d3e1eb827739756fd51b84712f3d56d011957635f67cb"
       ]
     },
     "source": [
-      "https://codeload.github.com/gdy666/luci-app-lucky/tar.gz/b07f65c28bb5fa3da1fea4b8af5ce24a1488e79a",
-      "78fba0ec1ffd928ee901dfe0e579f02bf78bdc8033108dac4d23774d771ec955"
+      "https://codeload.github.com/gdy666/luci-app-lucky/tar.gz/6a45642e369c70d8eb4ecb7aba092e2787d42dfb",
+      "8be630c64d5440283b09f0e65164d380a9082ddfa29163ab3041ea55f55c5a27"
     ],
     "binary": [
-      "https://release.66666.host/v3.8.1/3.8.1_lucky/lucky_3.8.1_Linux_x86_64.tar.gz",
-      "b9d49448f24b7d285622bd0e7adc18e4b101caf4ad8c7f7e9fca11ace1dc1053"
-    ]
+      "https://release.66666.host/v3.10.0beta/3.10.0_lucky/lucky_3.10.0_Linux_x86_64.tar.gz",
+      "8be8ce9c4c5e187f6a6a1d90c9d6155f53ba94fd2341e09014d0211024188981"
+    ],
+    "binary_sha256": "739e20a5c08a96707c8a13d0c9e3e2579c0be3e8ac8772f4971943eb5f730bce"
   },
   "openlist": {
     "minimum": {

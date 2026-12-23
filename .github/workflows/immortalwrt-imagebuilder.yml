@@ -10,6 +10,10 @@ on:
         description: weekly 检查更新并按需发布，build 只构建
         options: [build, weekly, plugins, release]
         default: build
+      publish_verified:
+        description: 仅 main 的全新 build，须同时勾选原版升级和重启矩阵，验收后发布
+        type: boolean
+        default: false
       reboot_matrix:
         description: 两种加速参数各三次冷启动和三次连续热重启
         type: boolean
@@ -32,7 +36,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: immortalwrt-${{ github.ref }}
+  group: immortalwrt-${{ github.ref }}-${{ inputs.check == 'build' && github.sha || 'updates' }}
   cancel-in-progress: false
 
 jobs:
@@ -70,7 +74,7 @@ jobs:
       (needs.discover.result == 'success' && needs.discover.outputs.changed == 'yes' &&
       !inputs.retest_run_id && !inputs.test_lucky_sdk))
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 150
     env:
       OUTPUT: ${{ github.workspace }}/firmware-output
     steps:
@@ -94,9 +98,11 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential gawk gettext libncurses-dev libssl-dev libzstd-dev \
             python3 python3-setuptools python3-pexpect rsync unzip zlib1g-dev \
-            file wget curl zstd xz-utils jq genisoimage qemu-utils \
-            qemu-system-x86 ovmf
+            file gdisk squashfs-tools wget curl zstd xz-utils jq genisoimage qemu-utils \
+            qemu-system-x86 ovmf python3-venv e2fsprogs
           command -v mkisofs
+      - name: 运行构建策略与更新回归测试
+        run: python3 -B -m unittest discover -s imagebuilder
 
       - name: Verify the source run for the QEMU replay
         if: inputs.retest_run_id != ''
@@ -149,19 +155,103 @@ jobs:
           python3 -u imagebuilder/build.py "$RUNNER_TEMP/immortalwrt" "$OUTPUT" "${options[@]}" 2>&1 | tee "$OUTPUT/build.log"
           date -u +%FT%TZ > "$OUTPUT/build-completed-at.txt"
 
+      - name: 对比 PVE 体积基线与软件包增量
+        run: python3 imagebuilder/volume.py "$OUTPUT"
+
+      - name: KVM 八轮大容量保留配置升级
+        id: rolling
+        run: |
+          sudo usermod -aG kvm "$USER"
+          python3 -m venv "$RUNNER_TEMP/web" --system-site-packages
+          "$RUNNER_TEMP/web/bin/pip" install playwright==1.52.0
+          sg kvm -c '"$RUNNER_TEMP/web/bin/python" -u imagebuilder/rolling.py "$OUTPUT"'
+      - name: 保存滚动升级诊断
+        if: always() && steps.rolling.outcome != 'skipped'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: rolling-diagnostics
+          path: firmware-output/rolling*
+          retention-days: 7
+
+      - name: 校验历史镜像与上一正式版
+        id: sources
+        if: "!cancelled() && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success') && (inputs.test_reference_upgrade || needs.discover.outputs.changed == 'yes')"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WEEKLY: ${{ needs.discover.outputs.changed == 'yes' }}
+        run: python3 imagebuilder/history.py "$OUTPUT" "$RUNNER_TEMP/history" fetch
+      - name: KVM 旧版本助手迁移与正式版本升级检查
+        if: "!cancelled() && steps.sources.outcome == 'success'"
+        run: |
+          sudo usermod -aG kvm "$USER"
+          sg kvm -c '"$RUNNER_TEMP/web/bin/python" -u imagebuilder/history.py "$OUTPUT" "$RUNNER_TEMP/history" verify'
+      - name: 历史版本迁移证据
+        if: always() && steps.sources.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: history-diagnostics
+          path: firmware-output/history*
+          retention-days: 7
+
+      - name: Phase3 历史镜像校验
+        if: "!cancelled() && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success') && inputs.test_reference_upgrade"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17349065752/zip" > "$RUNNER_TEMP/phase3.zip"
+          echo "f6af8e0ebe5957457bbdc9b76a1c0ad70a76a8dba1ec2477f2f9226772c33363  $RUNNER_TEMP/phase3.zip" | sha256sum -c
+
+      - name: KVM Phase3 SATA 保留配置及重复升级
+        if: "!cancelled() && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success') && inputs.test_reference_upgrade"
+        run: |
+          sudo usermod -aG kvm "$USER"
+          sg kvm -c 'python3 -u imagebuilder/phase3-sata.py "$OUTPUT" "$RUNNER_TEMP/phase3.zip"'
+
+      - name: KVM GPT、F2FS、扩盘与升级容量矩阵
+        id: disks
+        if: "!cancelled() && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success')"
+        run: |
+          sudo usermod -aG kvm "$USER"
+          sg kvm -c 'python3 -u imagebuilder/disk-matrix.py "$OUTPUT"'
+
+      - name: KVM 控制器、重复启动盘、中断与回滚
+        if: "!cancelled() && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success')"
+        run: |
+          sudo usermod -aG kvm "$USER"
+          sg kvm -c 'python3 -u imagebuilder/disk-safety.py "$OUTPUT"/*.qcow2 "$OUTPUT"'
+
+      - name: 保存磁盘验收诊断
+        if: always() && steps.disks.outcome != 'skipped'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: disk-diagnostics
+          path: firmware-output/disk-*
+          retention-days: 7
+
       - name: Boot and test the image in isolated UEFI QEMU
+        if: "!cancelled() && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success')"
         run: |
           set -o pipefail
           /usr/bin/time -a -o "$RUNNER_TEMP/phase-times" -f "QEMU %e 秒" python3 -u imagebuilder/qemu-smoke.py "$OUTPUT" 2>&1 | tee "$OUTPUT/qemu-test.log"
 
       - name: Test sysupgrade of a disposable copy of the original release
-        if: inputs.test_reference_upgrade || needs.discover.outputs.changed == 'yes'
+        if: >-
+          !cancelled() && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success') &&
+          (inputs.test_reference_upgrade || needs.discover.outputs.changed == 'yes')
         run: |
           set -o pipefail
-          python3 -u imagebuilder/reference-upgrade.py "$OUTPUT" 2>&1 | tee "$OUTPUT/reference-upgrade.log"
+          if [[ -c /dev/kvm ]] && getent group kvm; then
+            sudo usermod -aG kvm "$USER"
+            sg kvm -c 'python3 -u imagebuilder/reference-upgrade.py "$OUTPUT"' 2>&1 | tee "$OUTPUT/reference-upgrade.log"
+          else
+            python3 -u imagebuilder/reference-upgrade.py "$OUTPUT" 2>&1 | tee "$OUTPUT/reference-upgrade.log"
+          fi
 
       - name: 冷启动与热重启矩阵
-        if: always() && inputs.reboot_matrix && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success')
+        env:
+          PVE_WEEKLY: ${{ needs.discover.outputs.changed == 'yes' && !inputs.reboot_matrix }}
+          SERIAL_TCG: ${{ inputs.retest_run_id != '' }}
+        if: always() && (inputs.reboot_matrix || needs.discover.outputs.changed == 'yes') && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success')
         run: |
           if [[ -c /dev/kvm ]] && getent group kvm; then
             sudo usermod -aG kvm "$USER"
@@ -172,9 +262,11 @@ jobs:
       - name: 归档本地验收工具
         if: always()
         run: |
-          cp imagebuilder/{accept.sh,MIGRATION.md,TRANSLATIONS.md} "$OUTPUT/"
+          cp imagebuilder/files/usr/sbin/pve-backup "$OUTPUT/"
+          cp imagebuilder/{accept.sh,boot-probe.sh,PVE.md,MIGRATION.md,RECOVERY.md,TRANSLATIONS.md,PACKAGE-DIFF.md,PHASE4.md,DISK.md} "$OUTPUT/"
+          cp imagebuilder/feed-inventory.json.gz "$OUTPUT/"
           if [[ -d reports ]]; then
-            cp reports/*-update.json imagebuilder/feed-inventory.json.gz "$OUTPUT/"
+            cp reports/*-update.json "$OUTPUT/"
           fi
       - name: 中文构建报告与兼容性审计
         if: always()
@@ -182,6 +274,11 @@ jobs:
           RESULT: ${{ job.status }}
         run: python3 imagebuilder/report.py end
 
+      - name: 汇总本次镜像的磁盘、滚动升级与服务证据
+        if: success() && (inputs.test_reference_upgrade || needs.discover.outputs.changed == 'yes')
+        run: |
+          python3 imagebuilder/disk-report.py "$OUTPUT" > "$OUTPUT/disk-report.json"
+          python3 imagebuilder/acceptance.py "$OUTPUT"
       - name: Package checksums
         if: always() && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success')
         working-directory: firmware-output
@@ -211,10 +308,14 @@ jobs:
           retention-days: 30
 
   publish:
+    outputs:
+      commit: ${{ steps.ship.outputs.verified_commit }}
     needs: [discover, build]
     if: >-
       !cancelled() && github.ref == 'refs/heads/main' &&
-      needs.discover.outputs.changed == 'yes' && needs.build.result == 'success'
+      needs.build.result == 'success' && (needs.discover.outputs.changed == 'yes' ||
+      (inputs.publish_verified && inputs.check == 'build' && inputs.test_reference_upgrade &&
+      inputs.reboot_matrix && !inputs.retest_run_id && !inputs.test_lucky_sdk))
     permissions:
       actions: read
       contents: write
@@ -229,8 +330,27 @@ jobs:
           name: immortalwrt-25.12.2-x86-64-rootfs-1024
           path: firmware-output
       - name: 验证产物并发布到 GitHub Releases
+        id: ship
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           (cd firmware-output && sha256sum -c SHA256SUMS)
           python3 imagebuilder/weekly.py publish
+
+  propose:
+    needs: publish
+    if: needs.publish.result == 'success' && needs.publish.outputs.commit != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: 为已通过完整测试的锁定文件创建去重 PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFIED_COMMIT: ${{ needs.publish.outputs.commit }}
+        run: python3 imagebuilder/propose.py

@@ -165,6 +165,7 @@ def install_plugins(work, ib, apk, output, force_sdk):
             download(url, incoming / Path(url).name, digest)
         run('bash', HERE / 'sdk-build.sh', sdk, incoming, work / 'sdk-apks',
             keys / 'local-private-key.pem', lucky['binary'][0], *sorted(sdk_groups))
+        fail_unless(len(list((work/'sdk-apks').glob('netdata-1.38.1-r4.apk')))==1,'Netdata SDK output')
         sdk_keys = work / 'sdk-keys'
         sdk_keys.mkdir(exist_ok=True)
         sdk_public = sdk_keys / 'migration-sdk.pem'
@@ -177,6 +178,10 @@ def install_plugins(work, ib, apk, output, force_sdk):
             allowed['luci-i18n-openlist-zh-cn'] = ('openlist', None)
         for package in sorted((work / 'sdk-apks').glob('*.apk')):
             name = apk_metadata(apk, keys, package)[0]['name']
+            if name == 'netdata':
+                signed.append(add_apk(apk, sdk_keys, package, name, '1.38.1-r4', ib/'packages',
+                                      'Signed SDK, release feed admin/netdata + netdata-loop.patch '+checksum(HERE/'netdata-loop.patch')))
+                continue
             group, minimum = allowed[name]
             signed.append(add_apk(apk, sdk_keys, package, name, minimum, ib / 'packages',
                                   f'SDK {RELEASE["version"]}, {PLUGINS[group]["source"][0]}'))
@@ -188,14 +193,9 @@ def install_plugins(work, ib, apk, output, force_sdk):
 
 
 def resolve_packages(ib, output, profile, installed):
-    request = json.loads((HERE / 'owut-build.json').read_text())
-    for key in ('target', 'profile', 'filesystem'):
-        fail_unless(request[key] == RELEASE[key], f'Unexpected owut {key}')
-    # Historical owut selections stay attached to the original release. All
-    # installed versions are resolved exclusively from the candidate's signed feeds.
-    fail_unless((request['version'],request['version_code']) == ('25.12.2','r38135-0c4cd0f9920a'),
-                'Unexpected historical owut export')
-    fail_unless(request['rootfs_size_mb'] == RELEASE['rootfs_mib'], 'Unexpected owut rootfs size')
+    world = set((HERE / 'pve/world').read_text().split())
+    removed = set((HERE / 'pve/removed').read_text().split())
+    fail_unless(all(PACKAGE_NAME.fullmatch(x) for x in world | removed), 'Invalid PVE package')
     make_info = run('make', '-s', 'info', cwd=ib, capture=True)
     (output / 'imagebuilder-info.txt').write_text(make_info)
     fail_unless(f'Current Revision: "{RELEASE["revision"]}"' in make_info, 'ImageBuilder revision mismatch')
@@ -203,29 +203,23 @@ def resolve_packages(ib, output, profile, installed):
     defaults.update(profile['device_packages'])
     defaults -= {name[1:] for name in defaults if name.startswith('-')}
     defaults = {name for name in defaults if not name.startswith('-')}
-    requested = request['packages_versions']
-    for name in requested:
-        fail_unless(PACKAGE_NAME.fullmatch(name.removeprefix('-')), f'Invalid package name {name!r}')
-    additions = {name for name in requested if not name.startswith('-')}
-    explicit = {name[1:] for name in requested if name.startswith('-')}
-    implied = defaults - additions if request['diff_packages'] else set()
+    additions = world | {'f2fsck', 'losetup', 'netdata'}
+    explicit = defaults & removed
     required = set(POLICY['required']) | installed.keys()
-    # ASU drops defaults missing from the complete desired package set. owut exports
-    # top-level packages, so retain the target defaults unless a replacement is reviewed.
     selected = additions | defaults | required | {'kernel'}
     replacements = {old for old, new in POLICY['replacements'].items() if new in selected}
     excluded = set(POLICY['excluded'])
     fail_unless(not excluded & required, 'Required and excluded packages overlap')
     negatives = explicit | replacements | (excluded & selected)
     fail_unless(not (negatives & required), f'Request removes required packages: {sorted(negatives & required)}')
-    fail_unless(not (explicit & additions), f'Conflicting owut entries: {sorted(explicit & additions)}')
+    fail_unless(not (explicit & additions), f'Conflicting PVE world entries: {sorted(explicit & additions)}')
     positive = selected - negatives
     constraints = {f'{name}={installed[name]}' if name in installed else name for name in positive}
     (output / 'packages.txt').write_text(' '.join(sorted(constraints) + [f'-{name}' for name in sorted(negatives)]) + '\n')
     (output / 'package-selection.json').write_text(json.dumps({
-        'owut_diff_packages': request['diff_packages'], 'owut_versions': requested,
-        'asu_implied_default_removals': sorted(implied), 'explicit_removals': sorted(explicit),
-        'policy_exclusions': sorted(excluded), 'applied_removals': sorted(negatives), 'retained_defaults': sorted(implied - negatives),
+        'pve_world': sorted(world), 'explicit_removals': sorted(explicit),
+        'policy_exclusions': sorted(excluded), 'applied_removals': sorted(negatives),
+        'retained_defaults': sorted(defaults - negatives),
         'selected_packages': sorted(positive), 'plugin_versions': installed,
     }, indent=2) + '\n')
     return constraints
@@ -279,6 +273,7 @@ def configure_image(work, ib):
         text = replace_once(text, f'CONFIG_{setting}=y\n', f'# CONFIG_{setting} is not set\n')
     for setting in ('SIGNATURE_CHECK', 'USE_APK', 'KERNEL_IPV6', 'GRUB_EFI_IMAGES', 'ISO_IMAGES'):
         fail_unless(f'CONFIG_{setting}=y\n' in text, f'Missing required ImageBuilder option {setting}')
+    text = replace_once(text, "CONFIG_TARGET_KERNEL_PARTSIZE=32\n", "CONFIG_TARGET_KERNEL_PARTSIZE=512\n")
     config.write_text(text)
     # Clear the upstream formatter's scratch version between package names.
     # This keeps an explicit plugin pin from leaking to following default packages.
@@ -286,7 +281,12 @@ def configure_image(work, ib):
     version_rule = '$(if $(findstring =,$(pkg)),$(eval pkg_ver:==$(lastword $(subst =, ,$(pkg)))))'
     builder_makefile.write_text(replace_once(builder_makefile.read_text(), version_rule,
                                             version_rule[:-1] + ',$(eval pkg_ver:=))'))
+    marker = '$(call prepare_rootfs,$(TARGET_DIR),$(USER_FILES),$(DISABLED_SERVICES))'
+    builder_makefile.write_text(replace_once(builder_makefile.read_text(), marker,
+        marker + f'\n\tpython3 "{HERE}/patch-root.py" "$(TARGET_DIR)"'))
     makefile = ib / 'target/linux/x86/image/Makefile'
+    grub = makefile.with_name('grub-efi.cfg')
+    grub.write_text(grub.read_text() + '\n# PVE42-TRANSFER-V1-FAT10\n# PVE43-TRANSFER-V1-FAT480\n')
     old = '\t-$(CP) $(STAGING_DIR_ROOT)/boot/. $@.boot/boot/\n'
     new = '\tif [ -d $(STAGING_DIR_ROOT)/boot ]; then $(CP) $(STAGING_DIR_ROOT)/boot/. $@.boot/boot/; fi\n'
     content = makefile.read_text()
@@ -337,6 +337,8 @@ def main():
     pin_repositories(work, ib, apk, selected, output)
     run('python3', HERE / 'gates.py', ib, output)
     overlay = configure_image(work, ib)
+    cc, = work.glob('sdk/staging_dir/toolchain-*/bin/*-linux-musl-gcc')
+    run(cc, '-Os', '-Wall', '-Werror', '-s', HERE / 'pve-gpt.c', '-o', overlay / 'usr/sbin/pve-gpt')
     run('make', 'image', f'PROFILE={RELEASE["profile"]}', f'FILES={overlay}',
         f'PACKAGES={(output / "packages.txt").read_text().strip()}',
         f'ROOTFS_PARTSIZE={RELEASE["rootfs_mib"]}', cwd=ib)

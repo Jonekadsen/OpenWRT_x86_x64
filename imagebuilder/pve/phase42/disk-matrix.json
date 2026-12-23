@@ -1,0 +1,176 @@
+{
+  "qcow2": "17031f904a5fd1431eed5f65f601a5e3a54487b54516db37f6def983378c0a5c",
+  "sha256": "190f39ecbfb79ac604559555d4b65ee1f4612d21d7c083e42f1acc101a43c55c",
+  "cases": {
+    "fresh2-2-initial": {
+      "ready": "pass",
+      "capacity": "pass",
+      "idempotent": "pass",
+      "enabled without profile": "pass",
+      "fixtures": "pass",
+      "SQLite 0": "pass",
+      "SQLite 320": "pass",
+      "SQLite 640": "pass",
+      "SQLite import": "pass",
+      "large write": "pass",
+      "poweroff": "pass"
+    },
+    "grow-4-dynamic": {
+      "ready": "pass",
+      "capacity": "pass",
+      "idempotent": "pass",
+      "enabled without profile": "pass",
+      "data": "pass",
+      "large read": "pass",
+      "poweroff": "pass"
+    },
+    "grow-8-dynamic": {
+      "ready": "pass",
+      "capacity": "pass",
+      "idempotent": "pass",
+      "enabled without profile": "pass",
+      "data": "pass",
+      "large read": "pass",
+      "poweroff": "pass"
+    },
+    "fresh2-2-upgrade": {
+      "ready": "pass",
+      "capacity": "pass",
+      "idempotent": "pass",
+      "enabled without profile": "pass",
+      "data": "pass",
+      "large read": "pass",
+      "check image": "pass",
+      "backup": "pass",
+      "sysupgrade exit": "pass"
+    },
+    "fresh2-2-restored": {
+      "ready": "pass",
+      "capacity": "pass",
+      "idempotent": "pass",
+      "enabled without profile": "pass",
+      "data": "pass",
+      "warm ready": "pass",
+      "warm capacity": "pass",
+      "warm idempotent": "pass",
+      "warm switch": "pass",
+      "warm records": "pass",
+      "poweroff": "pass"
+    },
+    "fresh4-4-initial": {
+      "ready": "pass",
+      "capacity": "pass",
+      "idempotent": "pass",
+      "enabled without profile": "pass",
+      "fixtures": "pass",
+      "SQLite 0": "pass",
+      "SQLite 320": "pass",
+      "SQLite 640": "pass",
+      "SQLite import": "pass",
+      "large write": "pass",
+      "poweroff": "pass"
+    },
+    "fresh4-4-upgrade": {
+      "ready": "pass",
+      "capacity": "pass",
+      "idempotent": "pass",
+      "enabled without profile": "pass",
+      "data": "pass",
+      "large read": "pass",
+      "check image": "pass",
+      "disable before upgrade": "pass",
+      "backup": "pass",
+      "sysupgrade exit": "pass"
+    },
+    "fresh4-4-restored": {
+      "ready": "pass",
+      "capacity": "pass",
+      "idempotent": "pass",
+      "disabled restored": "pass",
+      "data": "pass",
+      "warm ready": "pass",
+      "warm capacity": "pass",
+      "warm idempotent": "pass",
+      "warm switch": "pass",
+      "warm records": "pass",
+      "poweroff": "pass"
+    },
+    "fresh8-8-initial": {
+      "ready": "pass",
+      "capacity": "pass",
+      "idempotent": "pass",
+      "enabled without profile": "pass",
+      "fixtures": "pass",
+      "SQLite 0": "pass",
+      "SQLite 320": "pass",
+      "SQLite 640": "pass",
+      "SQLite import": "pass",
+      "large write": "pass",
+      "poweroff": "pass"
+    },
+    "fresh8-8-upgrade": {
+      "ready": "pass",
+      "capacity": "pass",
+      "idempotent": "pass",
+      "enabled without profile": "pass",
+      "data": "pass",
+      "large read": "pass",
+      "check image": "pass",
+      "backup": "pass",
+      "sysupgrade exit": "pass"
+    },
+    "fresh8-8-restored": {
+      "ready": "pass",
+      "capacity": "pass",
+      "idempotent": "pass",
+      "enabled without profile": "pass",
+      "data": "pass",
+      "warm ready": "pass",
+      "warm capacity": "pass",
+      "warm idempotent": "pass",
+      "warm switch": "pass",
+      "warm records": "pass",
+      "poweroff": "pass"
+    },
+    "fresh16-16-initial": {
+      "ready": "pass",
+      "capacity": "pass",
+      "idempotent": "pass",
+      "enabled without profile": "pass",
+      "fixtures": "pass",
+      "SQLite 0": "pass",
+      "SQLite 320": "pass",
+      "SQLite 640": "pass",
+      "SQLite import": "pass",
+      "large write": "pass",
+      "warm fixture": "pass",
+      "warm selection": "pass",
+      "warm ready": "pass",
+      "warm capacity": "pass",
+      "warm idempotent": "pass",
+      "warm Alpha autostart": "pass",
+      "warm read": "pass",
+      "poweroff": "pass"
+    },
+    "policy-0": {
+      "ready": "pass",
+      "policy": "pass",
+      "poweroff": "pass"
+    },
+    "policy-1": {
+      "ready": "pass",
+      "policy": "pass",
+      "poweroff": "pass"
+    },
+    "policy-2": {
+      "ready": "pass",
+      "policy": "pass",
+      "poweroff": "pass"
+    },
+    "policy-3": {
+      "ready": "pass",
+      "policy": "pass",
+      "poweroff": "pass"
+    }
+  }
+}
