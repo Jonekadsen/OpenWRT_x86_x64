@@ -1,3 +1,9 @@
+# Phase 4.3 · 单盘发布基线
+
+[实机对应构建](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/51191773310) 提交 `9749517da898e1667686da2490c8892c5143a67d`，已核对归档和全部 141 项文件摘要。IMG.GZ 为 172,763,652 字节。512 MiB FAT，1024 MiB 基础 RootFS，2 GiB 盘扩展至 3,143,168 扇区。569 APK、249 kmod、25 LuCI 应用。参见 [实机记录](TEST-REPORT.md) 和 [部署](PVE.md)。正式版以 [Latest](https://github.com/Jonekadsen/OpenWRT_x86_x64/releases/latest) 的 build-info.json、TEST-REPORT.md 和 SHA256SUMS 为准。下方为历史记录。
+
+---
+
 # Phase 4.2 · PVE 滚动升级候选
 
 [构建和验收 51007880405](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/51007880405) · [下载 IMG.GZ、QCOW2、助手与日志](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/51007880405/artifacts/17531416410) · [测试报告](TEST-REPORT.md) · [旧版本首次迁移](MIGRATION.md) · [恢复指南](RECOVERY.md)

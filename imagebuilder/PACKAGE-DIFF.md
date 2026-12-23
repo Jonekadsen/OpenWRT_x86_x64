@@ -1,3 +1,9 @@
+# Phase 4.3 软件包审核
+
+实机验收镜像共 569 包，249 kmod，25 LuCI 应用。对比 Phase 4.2，OpenClash 0.48.024 → 0.48.025，Netdata 1.38.1-r3 → 1.38.1-r4，保留 Lucky 3.10.0-r1 官方 Beta 及 OpenList 4.2.10-r1。无居中补丁。相对最初 786 包基线，新增 31、移除 248、升级 483、翻译版本格式变化 2、真实降级 0、关键缺失 0。正式版逐项差异以同版 manifest 和 migration-diff.md 为准。
+
+---
+
 # PVE 软件包差异
 
 ## Phase 4.2 与 GPT Hotfix

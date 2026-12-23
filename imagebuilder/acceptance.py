@@ -34,7 +34,10 @@ for i,key in enumerate(('1','8','24','32','58','60','128','256')):
     lines.append(f'| {expected} B | {"LuCI" if web else "CLI"} | {size} | `{h}` |')
 fail_unless(browser>=2 and roll['cases']['0']['SQLite']=='pass','Browser or database coverage')
 errors=[p.name for p in out.glob('*.log') if re.search(r'METASYNC.*segfault',p.read_text(errors='replace'))]
+legacy = [n for n in errors if n=='sata-phase3.log' or (n.startswith('history-') and n.endswith('-old.log'))]
+current = sorted(set(errors)-set(legacy))
 lines+=['','## 容量记录','']+[f"- {m['size_GiB']} GiB {m['stage']}，Overlay 可用 {m['free_KiB']} KiB。" for m in disk['measurements']]
-lines+=['','## 限制','', 'Netdata METASYNC 段错误日志 '+(', '.join(errors) or '未检出'),
+lines+=['','## 限制','', '升级前旧镜像的 METASYNC 段错误日志 '+(', '.join(legacy) or '未检出'), '', '目标镜像 METASYNC 段错误日志 '+(', '.join(current) or '未检出'),
         '','仅使用合成数据。真实 I210、ISP、授权数据与突然断电恢复须另行验证。']
 (out/'TEST-REPORT.md').write_text('\n'.join(lines)+'\n')
+fail_unless(not current, 'Netdata shutdown regression: '+str(current))

@@ -12,11 +12,15 @@
 
 ## PVE 原生精简
 
-> **Phase 4.3 正在验证，尚未发布。** [PVE 单盘部署](imagebuilder/PVE.md) · [迁移前检查](imagebuilder/MIGRATION.md) · [恢复指南](imagebuilder/RECOVERY.md)。请保留现有 SATA0、VirtIO0 和 EFI Disk。
+**Phase 4.3 · PVE 9.3.1 单盘实机验收通过**　[实机记录](imagebuilder/TEST-REPORT.md) · [单盘部署](imagebuilder/PVE.md) · [升级指南](imagebuilder/MIGRATION.md) · [故障恢复](imagebuilder/RECOVERY.md)
 
-> **Phase 4.2 候选，仅供克隆机验证。** [下载候选](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/51007880405/artifacts/17531416410) · [验收及风险](imagebuilder/TEST-REPORT.md) · [首次迁移](imagebuilder/MIGRATION.md) · [故障恢复](imagebuilder/RECOVERY.md)
->
-> 上方 Release 是旧版本。旧系统保留大配置升级需使用专用迁移盘和新版助手，不能直接上传到旧 LuCI。
+| 当前环境 | 推荐操作 |
+| --- | --- |
+| 4.3 同布局，512 MiB 启动分区 | 在 LuCI 上传核验过的 IMG.GZ，勾选保留配置。常规升级无需迁移盘 |
+| 4.2 双盘，32 MiB 启动分区 | 先完整备份，用一次性助手过渡。恢复验收并正常关机后仅分离 VirtIO0 |
+| 全新 PVE | 导入 QCOW2，使用 Q35、OVMF、CPU host 和至少 2 GiB 系统盘。始终保留 EFI Disk |
+
+本版采用原生 OpenClash 界面和 Developer Alpha 核心。Lucky 3.10.0 Beta 是单独批准的官方签名包，仍属于预发布软件。其签名公钥、三个 APK、可执行文件及来源均锁定，其他 Beta 不获自动授权。
 
 [Phase 4 设计与限制](imagebuilder/PHASE4.md) · [实机软件包差异](imagebuilder/PACKAGE-DIFF.md) · [验收报告](imagebuilder/BUILD-REPORT.md)
 
@@ -24,7 +28,7 @@
 
 ## 选择镜像
 
-打开 [最新 Release](https://github.com/Jonekadsen/OpenWRT_x86_x64/releases/latest)，展开 **Assets**。前两项是同一版固件，按使用场景选一个即可。
+打开 [最新 Release](https://github.com/Jonekadsen/OpenWRT_x86_x64/releases/latest)，展开 **Assets**。按扩展名选择同一版固件，按使用场景选一个即可。
 
 | 使用场景 | 下载文件 | 使用方式 |
 | :--- | :--- | :--- |
@@ -41,7 +45,7 @@
 | 项目 | 配置 |
 | :--- | :--- |
 | 系统 | ImmortalWrt 25.12 系列 · x86/64 generic · UEFI · SquashFS |
-| 存储与资源 | 1024 MiB 根分区 · 测试环境为 4 vCPU、2 GiB 内存、2 GiB 磁盘 |
+| 存储与资源 | 512 MiB FAT · 1024 MiB 基础根分区 · F2FS 自动扩容 · 测试环境为 4 vCPU、2 GiB 内存、2 GiB 磁盘 |
 | 管理 | `10.10.10.2/24` · 主机名 `OpenWrt` · Argon 主题 · LuCI 在线升级中文翻译 |
 | 网络 | VirtIO · Intel igb · PPPoE · IPv6 · Firewall4 / nftables |
 | 服务 | OpenClash · Lucky · OpenList · FRPS · Samba · Netdata · Lucky DDNS |
@@ -72,7 +76,7 @@
 | 模式 | 行为 |
 | --- | --- |
 | `weekly` | 执行完整检查，有更新且通过测试才发布 |
-| `build` | 使用仓库锁定版本构建，不发布 |
+| `build` | 默认只构建。仅 main 新构建可显式勾选发布、原版升级和重启矩阵，全部通过后才发布 |
 | `plugins` | 仅检查插件 |
 | `release` | 仅检查官方发行版与软件源 |
 

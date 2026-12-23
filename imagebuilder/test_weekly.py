@@ -65,6 +65,34 @@ class WeeklyTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 weekly.verify_reboot(dict(qcow2_sha256=sha, checks={}), 'correct')
 
+    def test_specific_beta_only(self):
+        import copy
+        lock=json.loads((weekly.ROOT/'plugins-lock.json').read_text())['lucky']
+        if 'beta/' not in lock['release_url']:
+            self.assertFalse(weekly.lucky_policy(lock,[],{}))
+            return
+        records=[dict(name=k,provenance=lock['release_url']+path,sha256=sha,
+                      version=Path(path).name.removeprefix(k+'-').removesuffix('.apk'),
+                      arch='x86_64' if k=='lucky' else 'noarch')
+                 for k,(path,sha) in lock['apks'].items()]
+        static=dict(lucky_binary=lock['binary_sha256'])
+        self.assertTrue(weekly.lucky_policy(lock,records,static))
+        for key in ['key','binary','source']:
+            changed=copy.deepcopy(lock)
+            changed[key][1]='0'*64
+            with self.assertRaises(ValueError):
+                weekly.lucky_policy(changed,records,static)
+        for url in ['v3.8.1/','v3.10.1beta/','v3.10.0/']:
+            with self.assertRaises(ValueError):
+                weekly.lucky_policy(dict(lock,release_url='https://release.66666.host/'+url),records,static)
+        for key in ['version','provenance','sha256','arch']:
+            altered=copy.deepcopy(records)
+            altered[0][key]='wrong'
+            with self.assertRaises(ValueError):
+                weekly.lucky_policy(lock,altered,static)
+        with self.assertRaises(ValueError):
+            weekly.lucky_policy(lock,records,dict(lucky_binary='bad'))
+
     def test_release_bundle(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,
                 GITHUB_REF='refs/heads/main', GITHUB_RUN_ID='1', GITHUB_SHA='commit'):
@@ -90,6 +118,7 @@ class WeeklyTests(unittest.TestCase):
                 'rolling':dict(target=sha,cases={str(i):{'upgrade' if i else 'SQLite':'pass'} for i in (1,8,24,32,58,60,128,256,0)}),
                 'history':dict(target=sha,sources={'release':[42,'old']},cases={'release-new':{'restored':'pass'}}),
                 'openclash-ui':dict(image=sha,files=['status.htm'],native=True),
+                'plugins':[],
                 'plugins-lock':dict(lucky=dict(release_url='https://release.66666.host/v3.10.0/')),
                 'reboot':dict(qcow2_sha256=disk,checks={'kvm-0':{'cold':'pass','warm 1':'pass',
                     'warm 2':'pass','warm 3':'pass'},'kvm-1':{'cold':'pass'},'kvm-2':{'cold':'pass'}}),

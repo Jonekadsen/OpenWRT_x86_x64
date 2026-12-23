@@ -1,3 +1,13 @@
+# Phase 4.3 · PVE 9.3.1 实机与自动化验收
+
+用户在 PVE 9.3.1 实机确认双盘转单盘、512 MiB FAT、GPT/F2FS 自动扩容、配置恢复、单盘冷启动、热重启及 LuCI 保留配置升级通过。该结论限于 [51191773310](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/51191773310) 的 IMG.GZ，SHA256 为 `c97f431614b4bcf9f4e0bb5a106ccc69ecca43d2f3809624b91e19b7681bc918`。正式 main 构建独立验收，摘要见当次发布。
+
+自动化使用合成数据。八次连续升级涵盖 3 次 Chromium LuCI（1 MiB、60,452,391 字节、256 MiB 输入）和 5 次 CLI。最大归档 268,671,330 字节。16 组容量、19 组安全、42 项启动服务、29 项原作者升级通过。TCG、KVM 各三次冷启动和三次连续热重启通过。2 GiB 新装 Overlay 可用 1,323,304 KiB，恢复后 1,322,740 KiB。75 个 ROM 界面文件与上游配方匹配。
+
+旧系统 Netdata 1.38.1-r3 关闭事件循环后错误地再次调用 uv_loop_close。单独复现第一次返回 0，重复关闭退出 139。目标系统使用 SDK 修复包 1.38.1-r4。旧系统的 9 份日志仍有 METASYNC 段错误，目标系统未检出。历史失败包括 51075485166 的网页超时和过早重启触发的 pending Overlay 拒绝。修复后继续要求初始化完成、实际重启及数据校验，不删除中断保护。物理直通、ISP 及真实授权不属于 CI 证明范围。
+
+---
+
 # Phase 4.2 · 测试报告
 
 [构建身份与校验值](BUILD-REPORT.md) · [Actions 51007880405](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/51007880405) · [原始结果索引](pve/phase42/)

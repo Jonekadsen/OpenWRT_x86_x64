@@ -113,6 +113,9 @@ def tag_inputs(folder, tag):
         shutil.copyfile(folder / name, path)
         paths.append(str(path))
     subprocess.run(['git', 'add', '--', *paths], check=True)
+    if subprocess.run(['git','diff','--cached','--quiet'],check=False).returncode==0:
+        # A manual production build must tag the exact tested main commit.
+        return os.environ['GITHUB_SHA']
     tree = subprocess.check_output(['git', 'write-tree'], text=True).strip()
     identity = ['git', '-c', 'user.name=github-actions[bot]', '-c',
                 'user.email=41898282+github-actions[bot]@users.noreply.github.com']
@@ -134,8 +137,33 @@ def verify_reboot(report, qcow_sha):
 
 
 PUBLIC = ('pve-backup','SHA256SUMS','migration-diff.md','package-compatibility-audit.md',
-          'TEST-REPORT.md','MIGRATION.md','RECOVERY.md','PVE.md','build-info.json',
+          'TEST-REPORT.md','MIGRATION.md','RECOVERY.md','PVE.md','accept.sh','build-info.json','plugins.json','openclash-ui.json','reboot.json',
           'plugins-lock.json','release-lock.json','disk-report.json','rolling.json','history.json')
+
+
+# Only the complete Lucky lock tested in 51191773310. This also pins the
+# publisher key, binary hash, SDK recipe and both translation/UI packages.
+APPROVED_LUCKY = "028a6320f782eeef91191764ac799406f4ec029880fc3a024f48e730a1019b01"
+
+
+def lucky_policy(lock, records, static):
+    url=lock['release_url']
+    stable=re.fullmatch(r'https://release[.]66666[.]host/v(\d+)[.](\d+)[.](\d+)/',url)
+    if stable:
+        require(tuple(map(int,stable.groups())) >= (3,10,0), 'Lucky downgrade')
+        require(not any('beta' in str(x).lower() for x in (lock,records)), 'Mixed Lucky release')
+        return False
+    encoded=json.dumps(lock,sort_keys=True,separators=(',',':')).encode()
+    require(hashlib.sha256(encoded).hexdigest()==APPROVED_LUCKY,'Unapproved Lucky prerelease')
+    require(static['lucky_binary']==lock['binary_sha256'],'Lucky executable mismatch')
+    for name,(relative,sha) in lock['apks'].items():
+        matches=[v for v in records if v['name']==name]
+        require(len(matches)==1 and matches[0]['sha256']==sha and
+                matches[0]['provenance']==url+relative and
+                relative.endswith('/'+name+'-'+matches[0]['version']+'.apk') and
+                matches[0]['arch']==('x86_64' if name=='lucky' else 'noarch'),
+                'Expected verified publisher APK: '+name)
+    return True
 
 
 def publish(repo):
@@ -174,9 +202,8 @@ def publish(repo):
     require(static['img_sha256'] == sha and not static['uncovered'], 'PVE audit mismatch')
     review = read(folder / 'pve-diff.json')
     require(set(review['added']) <= {'f2fsck', 'losetup'} and not review['missing'] and not review['returned'], 'Review PVE package changes')
-    require(re.fullmatch(r'https://release[.]66666[.]host/v[0-9]+[.][0-9]+[.][0-9]+/',
-                         read(folder/'plugins-lock.json')['lucky']['release_url']),
-            'Lucky prerelease requires review, refusing automatic stable publication')
+    lucky=read(folder/'plugins-lock.json')['lucky']
+    beta=lucky_policy(lucky,[v for v in read(folder/'plugins.json') if 'lucky' in v['name']],static)
     validate_inventory(folder)
     qcow = folder / (image.name.removesuffix('.img.gz') + '.qcow2')
     require(qcow.name == info['qemu_image'] and digest(qcow) == trace['images']['qemu_image'],
@@ -196,9 +223,15 @@ def publish(repo):
               '2. 旧布局按 MIGRATION.md 在克隆机使用一次性助手。\n'
               '3. Phase 4.2 保留 VirtIO0 迁移盘，确认恢复及事务完成、正常关机后才可分离。保留 SATA0 和 EFI Disk。\n'
               '4. 新布局下使用 LuCI 上传已核对 SHA256 的 IMG.GZ，保留配置。升级前做完整快照。\n')
+    if beta:
+        notes+='\n**Lucky 3.10.0 Beta**（3.10.0-r1）为单独审核的官方签名包。其他预发布版本不在授权范围内。\n'
+    notes+=f'\nIMG.GZ SHA256 `{sha}`\n\nQCOW2 SHA256 `{digest(qcow)}`\n'
     tag = title
     # An existing date is never force-pushed or overwritten.
     commit = tag_inputs(folder, tag)
+    if commit == os.environ['GITHUB_SHA']:
+        subprocess.run(['git','-c','credential.helper=','-c','credential.helper=!gh auth git-credential',
+                        'push','origin',f'{commit}:refs/tags/{tag}'],check=True)
     gh('release','create',tag,'--repo',repo,'--verify-tag','--draft',
        '--title',title,'--notes',notes)
     for path in assets:
@@ -215,7 +248,7 @@ def publish(repo):
     require(published['tag_name'] == published['name'] == tag, 'Unexpected release date')
     require(sorted(hashes) == sorted(p.name for p in assets), 'Unexpected assets')
     summary('已发布并核对附件摘要 ' + published['html_url'])
-    if 'GITHUB_OUTPUT' in os.environ:
+    if 'GITHUB_OUTPUT' in os.environ and commit != os.environ['GITHUB_SHA']:
         with open(os.environ['GITHUB_OUTPUT'], 'a') as stream:
             print('verified_commit=' + str(commit), file=stream)
 

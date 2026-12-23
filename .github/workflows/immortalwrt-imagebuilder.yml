@@ -10,6 +10,10 @@ on:
         description: weekly 检查更新并按需发布，build 只构建
         options: [build, weekly, plugins, release]
         default: build
+      publish_verified:
+        description: 仅 main 的全新 build，须同时勾选原版升级和重启矩阵，验收后发布
+        type: boolean
+        default: false
       reboot_matrix:
         description: 两种加速参数各三次冷启动和三次连续热重启
         type: boolean
@@ -260,8 +264,9 @@ jobs:
         run: |
           cp imagebuilder/files/usr/sbin/pve-backup "$OUTPUT/"
           cp imagebuilder/{accept.sh,boot-probe.sh,PVE.md,MIGRATION.md,RECOVERY.md,TRANSLATIONS.md,PACKAGE-DIFF.md,PHASE4.md,DISK.md} "$OUTPUT/"
+          cp imagebuilder/feed-inventory.json.gz "$OUTPUT/"
           if [[ -d reports ]]; then
-            cp reports/*-update.json imagebuilder/feed-inventory.json.gz "$OUTPUT/"
+            cp reports/*-update.json "$OUTPUT/"
           fi
       - name: 中文构建报告与兼容性审计
         if: always()
@@ -308,7 +313,9 @@ jobs:
     needs: [discover, build]
     if: >-
       !cancelled() && github.ref == 'refs/heads/main' &&
-      needs.discover.outputs.changed == 'yes' && needs.build.result == 'success'
+      needs.build.result == 'success' && (needs.discover.outputs.changed == 'yes' ||
+      (inputs.publish_verified && inputs.check == 'build' && inputs.test_reference_upgrade &&
+      inputs.reboot_matrix && !inputs.retest_run_id && !inputs.test_lucky_sdk))
     permissions:
       actions: read
       contents: write
