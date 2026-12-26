@@ -1,0 +1,34 @@
+name: APK feed candidate
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/apk-feed]
+    paths: ['imagebuilder/feed/**', '.github/workflows/apk-feed.yml']
+  schedule:
+    - cron: '41 19 * * 5'
+permissions:
+  contents: read
+jobs:
+  sdk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 85
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential gawk gettext libncurses-dev libssl-dev libzstd-dev python3-setuptools rsync unzip zlib1g-dev file wget curl zstd xz-utils jq
+      - name: SDK only
+        run: |
+          set -o pipefail
+          python3 -Bu imagebuilder/feed/candidate.py "$RUNNER_TEMP/candidate" 2>&1 | tee sdk.log
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: sdk-test-only
+          path: |
+            sdk.log
+            ${{ runner.temp }}/candidate/feed/
+            ${{ runner.temp }}/candidate/reports/
+          retention-days: 30
