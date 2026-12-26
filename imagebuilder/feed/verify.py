@@ -30,6 +30,17 @@ def verify(work):
         return b.run(apk,'--no-network','--root',root,'--keys-dir',keys,'--arch','x86_64',
                      '--repositories-file',conf,*args,capture=True)
     names=['pve-set-openlist','pve-set-lucky','pve-set-adguardhome','pve-netdata','pve-luci-app-openclash']+['luci-app-netdata','kernel='+b.RELEASE['kernel']]
+    # Resolve the complete PVE selection using ImageBuilder's own defaults,
+    # before populating the smaller disposable installation root.
+    profiles=b.download(b.TARGET_URL+'/profiles.json',out/'profiles.json',b.RELEASE['release_metadata']['profiles.json'])
+    profile=json.loads(profiles.read_text())['profiles'][b.RELEASE['profile']]
+    base=b.resolve_packages(work/'ib',out,profile,{})
+    selected=(base-set(NAMES)-{'kernel'})|set(names)
+    full=cmd('fetch','--recursive','--simulate','--url',*sorted(selected)).splitlines()
+    feed_urls={Path(u).name for u in full if Path(u).parent==repo}
+    assert feed_urls=={p.name for p in repo.glob('*.apk')},feed_urls
+    (out/'imagebuilder-simulation.txt').write_text('\n'.join(sorted(Path(u).name for u in full))+'\n')
+    print('ImageBuilder PVE simulation:',len(full),'packages,',len(feed_urls),'feed packages')
     urls=cmd('fetch','--recursive','--simulate','--url',*names).splitlines()
     def get(url):
         p=Path(url)

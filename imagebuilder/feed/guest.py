@@ -110,6 +110,8 @@ def exercise(c,r):
     browser()
     r['LuCI']='pass'
     check('targeted suite update', 'grep -qx pve-set-openlist /etc/apk/world && apk info -e pve-set-openlist=4.2.10-r1 && pidof openlist && sqlite3 /etc/openlist/data.db "pragma integrity_check" | grep -x ok')
+    check('backup inventory','sysupgrade -l >/tmp/keep && grep -qx "etc/openlist/data.db" /tmp/keep && grep -q "etc/config/openclash$" /tmp/keep && grep -q "etc/config/lucky$" /tmp/keep')
+    check('after update','sha256sum -c /tmp/before && pidof dnsmasq && pidof lucky && pidof netdata && ! pidof AdGuardHome && nslookup localhost 10.10.10.2 | grep 127.0.0.1')
     c.sendline('poweroff')
     c.expect(q.pexpect.EOF,timeout=120)
     r['shutdown']='pass'
