@@ -86,6 +86,9 @@ jobs:
             ${{ runner.temp }}/candidate/feed/
             ${{ runner.temp }}/candidate/reports/
           retention-days: 30
+      - name: 临时独立密钥复签与发布预演
+        if: github.event_name != 'schedule'
+        run: bash imagebuilder/feed/test-publication.sh "$RUNNER_TEMP/candidate"
       - name: 导出完整验证候选
         if: github.event_name != 'schedule'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
