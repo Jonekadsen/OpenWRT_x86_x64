@@ -65,6 +65,7 @@ def exercise(c,r):
     check('payload','tar xf /dev/vdb -C /tmp && cd /tmp/feed && sha256sum -c SHA256SUMS && cp test.pem /etc/apk/keys/feed-test.pem && echo /tmp/feed/packages.adb >/tmp/only')
     check('index','apk --repositories-file /tmp/only update && apk --repositories-file /tmp/only list pve-openlist | grep pve-openlist')
     check('fixture repo','cp /tmp/prior/prior.pem /etc/apk/keys/ && echo /tmp/prior/packages.adb >>/tmp/only && cp /tmp/only /etc/apk/repositories.d/customfeeds.list')
+    check('Lucky initial include', 'for i in $(seq 1 60); do test "$(uci -q get firewall.LUCKY_go.enabled)" = 1 && test -s /var/etc/LUCKY.include && exit 0; sleep 1; done; exit 1')
     check('before','! pidof AdGuardHome && sha256sum /etc/config/dhcp /etc/config/firewall /etc/config/adguardhome >/tmp/before && /etc/init.d/openlist stop && mkdir -p /etc/openlist')
     check('firewall baseline','cp -p /etc/config/firewall /tmp/fw.initial && uci show firewall >/tmp/fw.uci')
     data=database()
