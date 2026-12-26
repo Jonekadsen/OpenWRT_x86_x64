@@ -9,7 +9,7 @@ def adapt(src, dst):
     mk = (src/'Makefile').read_text()
     assert 'PKG_VERSION:=1.1.3' in mk and 'rm -rf /etc/AdGuardHome/' in mk
     mk = mk.split('define Package/')[0].replace('+ca-bundle +curl', '+adguardhome +luci-base')
-    (dst/'Makefile').write_text(mk+'include $(TOPDIR)/feeds/luci/luci.mk\n')
+    (dst/'Makefile').write_text(mk+'include $(TOPDIR)/feeds/luci/luci.mk\n# call BuildPackage - OpenWrt buildroot signature\n')
     shutil.copytree(src/'po/zh_Hans',dst/'po/zh_Hans')
     def put(path, value):
         f = dst/path
