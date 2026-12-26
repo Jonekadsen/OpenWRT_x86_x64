@@ -1,7 +1,8 @@
 """Collect reviewable upstream records without changing the production world."""
 import json, subprocess, re, sys
 from pathlib import Path
-from urllib.request import urlopen
+def fetch(url):
+    return subprocess.check_output(["curl","--proto","=https","--proto-redir","=https","--retry","4","--max-time","35","-fsSL",url],text=True)
 from concurrent.futures import ThreadPoolExecutor
 
 repos=['OpenListTeam/OpenList-OpenWRT','OpenListTeam/OpenList','vernesong/OpenClash',
@@ -18,9 +19,9 @@ def main(out):
     with ThreadPoolExecutor(4) as pool:
         report=dict(zip(repos,pool.map(project,repos)))
     sha=api('repos/vernesong/OpenClash/commits/dev')['sha']
-    recipe=urlopen('https://raw.githubusercontent.com/vernesong/OpenClash/'+sha+'/luci-app-openclash/Makefile',timeout=30).read().decode()
+    recipe=fetch('https://raw.githubusercontent.com/vernesong/OpenClash/'+sha+'/luci-app-openclash/Makefile')
     report['OpenClash-dev']={'commit':sha,'version':re.search('(?m)^PKG_VERSION:=(.+)$',recipe)[1]}
-    lucky=urlopen('https://release.66666.host/',timeout=30).read().decode()
+    lucky=fetch('https://release.66666.host/')
     stable=re.findall('href="[.]/v([0-9]+[.][0-9]+[.][0-9]+)/"',lucky)
     report['Lucky-site']=max(stable,key=lambda s:tuple(map(int,s.split('.'))))
     report['ImmortalWrt-packages']=api('repos/immortalwrt/packages/commits?sha=openwrt-25.12&path=admin/netdata&per_page=1')[0]['sha']
