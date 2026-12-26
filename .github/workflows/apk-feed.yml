@@ -16,23 +16,48 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - run: |
+      - name: 检测上游变化
+        id: upstream
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 imagebuilder/feed/watch.py upstream.json
+          if ! cmp -s upstream.json imagebuilder/feed/upstream.json; then
+            diff -u imagebuilder/feed/upstream.json upstream.json >> "$GITHUB_STEP_SUMMARY" || test "$?" = 1
+            echo "上游有变化，需要复核源码锁、兼容补丁和版本。" >> "$GITHUB_STEP_SUMMARY"
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: 定时检查不使用未经审核的新源码
+        if: github.event_name == 'schedule' && steps.upstream.outputs.changed == 'true'
+        run: exit 1
+      - if: github.event_name != 'schedule'
+        run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential gawk gettext libncurses-dev libssl-dev libzstd-dev python3-setuptools rsync unzip zlib1g-dev file wget curl zstd xz-utils jq
+          sudo apt-get install -y build-essential gawk gettext libncurses-dev libssl-dev libzstd-dev python3-setuptools python3-pexpect python3-venv qemu-system-x86 ovmf qemu-utils rsync unzip zlib1g-dev file wget curl zstd xz-utils jq
       - name: SDK only
+        if: github.event_name != 'schedule'
         run: |
           set -o pipefail
           python3 -Bu imagebuilder/feed/candidate.py "$RUNNER_TEMP/candidate" 2>&1 | tee sdk.log
       - name: Signed solver and isolated package installation
+        if: github.event_name != 'schedule'
         run: |
           set -o pipefail
           python3 -B imagebuilder/feed/solver.py "$RUNNER_TEMP/candidate/ib/staging_dir/host/bin/apk" | tee "$RUNNER_TEMP/candidate/reports/solver.json"
           python3 -B imagebuilder/feed/verify.py "$RUNNER_TEMP/candidate"
+      - name: KVM 与 LuCI 验证
+        if: github.event_name != 'schedule'
+        run: |
+          sudo usermod -aG kvm "$USER"
+          python3 -m venv "$RUNNER_TEMP/web" --system-site-packages
+          "$RUNNER_TEMP/web/bin/pip" install playwright==1.52.0
+          sg kvm -c '"$RUNNER_TEMP/web/bin/python" -Bu imagebuilder/feed/guest.py "$RUNNER_TEMP/candidate"'
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: sdk-test-only
           path: |
+            upstream.json
             sdk.log
             ${{ runner.temp }}/candidate/feed/
             ${{ runner.temp }}/candidate/reports/

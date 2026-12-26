@@ -1,0 +1,43 @@
+{
+  "OpenListTeam/OpenList-OpenWRT": {
+    "stable": "v4.2.10",
+    "url": "https://github.com/OpenListTeam/OpenList-OpenWRT/releases/tag/v4.2.10",
+    "apk_indexes": []
+  },
+  "OpenListTeam/OpenList": {
+    "stable": "v4.2.10",
+    "url": "https://github.com/OpenListTeam/OpenList/releases/tag/v4.2.10",
+    "apk_indexes": []
+  },
+  "vernesong/OpenClash": {
+    "stable": "v0.48.002",
+    "url": "https://github.com/vernesong/OpenClash/releases/tag/v0.48.002",
+    "apk_indexes": []
+  },
+  "MinimaxFlora/luci-app-adguardhome": {
+    "stable": "v1.1.3",
+    "url": "https://github.com/MinimaxFlora/luci-app-adguardhome/releases/tag/v1.1.3",
+    "apk_indexes": []
+  },
+  "gdy666/luci-app-lucky": {
+    "stable": "v2.19.5",
+    "url": "https://github.com/gdy666/luci-app-lucky/releases/tag/v2.19.5",
+    "apk_indexes": []
+  },
+  "netdata/netdata": {
+    "stable": "v2.13.1",
+    "url": "https://github.com/netdata/netdata/releases/tag/v2.13.1",
+    "apk_indexes": []
+  },
+  "MetaCubeX/mihomo": {
+    "stable": "v1.19.36",
+    "url": "https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.36",
+    "apk_indexes": []
+  },
+  "OpenClash-dev": {
+    "commit": "b7ef8671dfe90125b9f1ce668c148681c69db780",
+    "version": "0.48.026"
+  },
+  "Lucky-site": "3.8.1",
+  "ImmortalWrt-packages": "3f37537ae8f410bd300852330a0e540d71c70a95"
+}

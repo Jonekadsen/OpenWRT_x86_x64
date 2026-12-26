@@ -1,0 +1,77 @@
+"""Run only on a disposable overlay of the public Phase 4.3 image."""
+from pathlib import Path
+import sys, importlib, json, shutil, tarfile, re
+from candidate import b, NAMES
+from fixture import database
+from playwright.sync_api import sync_playwright
+
+q=importlib.import_module('qemu-smoke')
+work=Path(sys.argv[1]).resolve()
+out=work/'reports'
+sha='5e7b71659cad8acd7f0f0028a4465b594528c08d16c182bf1addf30b0789016e'
+base=b.download('https://github.com/Jonekadsen/OpenWRT_x86_x64/releases/download/2026%E5%B9%B412%E6%9C%8823%E6%97%A5/immortalwrt-25.12.2-x86-64-generic-squashfs-combined-efi.qcow2',work/'base.qcow2',sha)
+payload=work/'payload.tar'
+with tarfile.open(payload,'w') as t:
+    t.add(work/'feed',arcname='feed')
+
+def browser():
+    with sync_playwright() as pw:
+        chrome=pw.chromium.launch(executable_path=shutil.which('google-chrome'),headless=True)
+        page=chrome.new_page()
+        page.set_default_timeout(45000)
+        errors=[]
+        page.on('pageerror',lambda exc: errors.append(str(exc)))
+        url='http://127.0.0.1:18081/cgi-bin/luci/admin/'
+        try:
+            page.goto(url+'system/package-manager')
+            login=page.locator('input[name=luci_password]')
+            login.fill('test-vm-only-43')
+            login.press('Enter')
+            page.locator('li[data-mode=installed]').click()
+            page.locator('input[name=filter]').first.fill('pve-luci-app-openlist')
+            page.locator('input[name=filter]').first.press('Enter')
+            page.get_by_text('pve-luci-app-openlist',exact=True).first.wait_for()
+            page.goto(url+'services/adguardhome')
+            page.get_by_text('NOT RUNNING',exact=False).first.wait_for()
+            if errors: raise ValueError(errors)
+        finally:
+            page.screenshot(path=str(out/'luci.png'))
+            chrome.close()
+
+def exercise(c,r):
+    q.boot(c)
+    def check(label,cmd):
+        q.check(c,r,label,cmd)
+        if r[label]!='pass': raise ValueError(label)
+    check('ready','for n in $(seq 1 50); do pidof dnsmasq && pidof uhttpd && pidof lucky && exit 0; sleep 1; done; exit 1')
+    check('payload','tar xf /dev/vdb -C /tmp && cd /tmp/feed && sha256sum -c SHA256SUMS && cp test.pem /etc/apk/keys/feed-test.pem && echo /tmp/feed/packages.adb >/tmp/only')
+    check('index','apk --repositories-file /tmp/only update && apk --repositories-file /tmp/only list pve-openlist | grep pve-openlist')
+    check('before','! pidof AdGuardHome && sha256sum /etc/config/dhcp /etc/config/firewall /etc/config/adguardhome >/tmp/before && /etc/init.d/openlist stop && mkdir -p /etc/openlist')
+    data=database()
+    for i in range(0,len(data),320):
+        check('chunk'+str(i),'echo '+data[i:i+320]+' >>/tmp/sql')
+    check('fixture','base64 -d /tmp/sql | gzip -dc >/etc/openlist/data.db && sha256sum /etc/openlist/data.db >/tmp/db.sha')
+    # Change only the disposable VM's world. A failed test discards the overlay.
+    for names in [['luci-app-adguardhome'],['openlist','luci-app-openlist','luci-i18n-openlist-zh-cn'],
+                  ['lucky','luci-app-lucky','luci-i18n-lucky-zh-cn'],['netdata'],['luci-app-openclash']]:
+        cmd="sed -i -E '/^("+'|'.join(names)+")([=<>@~]|$)/d' /etc/apk/world"
+        cmd+=" && apk --repositories-file /tmp/only add "+' '.join('pve-'+n for n in names)
+        if names[0]=='luci-app-adguardhome':
+            cmd+=' pve-luci-i18n-adguardhome-zh-cn'
+        check(names[0],cmd)
+    check('data','sha256sum -c /tmp/db.sha && sha256sum -c /tmp/before && ! pidof AdGuardHome && pidof dnsmasq && nslookup localhost 10.10.10.2 | grep 127.0.0.1')
+    check('core preserved','test -x /etc/openclash/core/clash_meta && sh -n /etc/init.d/openclash')
+    check('services','/etc/init.d/netdata restart && /etc/init.d/lucky restart && uci set openlist.@openlist[0].enabled=1 && /etc/init.d/openlist restart')
+    check('openlist','for i in $(seq 1 40); do pidof netdata && pidof lucky && wget -q -T 1 -O /dev/null http://127.0.0.1:5244/ && exit 0; sleep 1; done; exit 1')
+    check('sqlite',"""test "$(sqlite3 /etc/openlist/data.db 'pragma integrity_check;select count(*) from x_users where id=81;select count(*) from x_storages where id in (81,82);')" = "$(printf 'ok\\n1\\n2')" """)
+    check('ui login',r"printf 'test-vm-only-43\ntest-vm-only-43\n' | passwd root && uci set luci.main.lang=en && uci commit luci && /etc/init.d/rpcd restart")
+    browser()
+    r['LuCI']='pass'
+    c.sendline('poweroff')
+    c.expect(q.pexpect.EOF,timeout=120)
+    r['shutdown']='pass'
+log=out/'kvm.log'
+results=q.run_guest(base,log,Path('/usr/share/OVMF'),exercise,accelerator='kvm',payload=payload,browser_port=18081)
+(out/'guest.json').write_text(json.dumps({'base':sha,'feed':b.checksum(work/'feed/packages.adb'),'checks':results},indent=2))
+if re.search('METASYNC.*segfault',log.read_text(errors='replace')) or results.get('shutdown')!='pass' or set(results.values())!={'pass'}:
+    raise SystemExit('Guest regression failed')
