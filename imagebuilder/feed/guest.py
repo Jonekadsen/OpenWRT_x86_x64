@@ -25,6 +25,9 @@ b.run(apk,'mkpkg','--sign-key',key,'-I','name:pve-set-openlist','-I','arch:noarc
 b.run(apk,'--keys-dir',fixture,'mkndx','--sign-key',key,'-o',fixture/'packages.adb',fixture/'pve-set-openlist-4.2.10-r0.apk')
 key.unlink()
 with tarfile.open(payload,'w') as t:
+    # Restricted slirp has no internet. Include all seven signed distribution
+    # indexes and the real dependency cache alongside the test repository.
+    t.add(work/'mirror',arcname='mirror')
     t.add(fixture,arcname='prior')
     t.add(work/'feed',arcname='feed')
 
@@ -75,6 +78,7 @@ def exercise(c,r):
     check('index','apk --repositories-file /tmp/only update && apk --repositories-file /tmp/only list pve-openlist | grep pve-openlist')
     check('fixture repo','cp /tmp/prior/prior.pem /etc/apk/keys/ && echo /tmp/prior/packages.adb >>/tmp/only && cp /tmp/only /etc/apk/repositories.d/customfeeds.list')
     check('Lucky initial include', 'for i in $(seq 1 60); do test "$(uci -q get firewall.LUCKY_go.enabled)" = 1 && test -s /var/etc/LUCKY.include && exit 0; sleep 1; done; exit 1')
+    check('distribution indexes','find /tmp/mirror -name packages.adb | sort >/etc/apk/repositories.d/distfeeds.list && test "$(wc -l </etc/apk/repositories.d/distfeeds.list)" = 7 && apk update')
     check('before','! pidof AdGuardHome && sha256sum /etc/config/dhcp /etc/config/firewall /etc/config/adguardhome >/tmp/before && /etc/init.d/openlist stop && mkdir -p /etc/openlist')
     check('firewall baseline','cp -p /etc/config/firewall /tmp/fw.initial && uci show firewall >/tmp/fw.uci')
     data=database()
@@ -113,4 +117,5 @@ log=out/'kvm.log'
 results=q.run_guest(base,log,Path('/usr/share/OVMF'),exercise,accelerator='kvm',payload=payload,browser_port=18081)
 (out/'guest.json').write_text(json.dumps({'base':sha,'feed':b.checksum(work/'feed/packages.adb'),'checks':results},indent=2))
 if re.search('METASYNC.*segfault',log.read_text(errors='replace')) or results.get('shutdown')!='pass' or set(results.values())!={'pass'}:
+    print(results)
     raise SystemExit('Guest regression failed')
