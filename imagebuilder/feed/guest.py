@@ -49,6 +49,15 @@ def browser():
             page.locator('input[name=filter]').fill('pve-set-openlist')
             page.get_by_text('pve-set-openlist',exact=True).first.wait_for()
             page.screenshot(path=str(out/'upgrade-visible.png'))
+            page.locator('[data-action=upgrade][data-package=pve-set-openlist]').click()
+            for item in ('overwrite','i18ninstall'):
+                box=page.locator('input[name='+item+']')
+                if box.count() and box.is_checked(): box.uncheck()
+            page.locator('[data-command=upgrade][data-package=pve-set-openlist]').click()
+            page.locator('#modal_overlay .button-row').first.wait_for()
+            page.screenshot(path=str(out/'upgrade-completed.png'))
+            if 'failed with code' in page.locator('#modal_overlay').inner_text():
+                raise ValueError(page.locator('#modal_overlay').inner_text())
             page.goto(url+'services/adguardhome')
             page.get_by_text('NOT RUNNING',exact=False).first.wait_for()
             if errors: raise ValueError(errors)
@@ -92,10 +101,11 @@ def exercise(c,r):
     check('services','/etc/init.d/netdata restart && /etc/init.d/lucky restart && uci set openlist.@openlist[0].enabled=1 && /etc/init.d/openlist restart')
     check('openlist','for i in $(seq 1 40); do pidof netdata && pidof lucky && wget -q -T 1 -O /dev/null http://127.0.0.1:5244/ && exit 0; sleep 1; done; exit 1')
     check('sqlite',"""test "$(sqlite3 /etc/openlist/data.db 'pragma integrity_check;select count(*) from x_users where id=81;select count(*) from x_storages where id in (81,82);')" = "$(printf 'ok\\n1\\n2')" """)
+    check('fixture unpin', r'''sed -i 's/^pve-set-openlist=4.2.10-r0$/pve-set-openlist/' /etc/apk/world && grep -qx pve-set-openlist /etc/apk/world && apk info -e pve-set-openlist=4.2.10-r0 && apk list --upgradable | grep pve-set-openlist''')
     check('ui login',r"printf 'test-vm-only-43\ntest-vm-only-43\n' | passwd root && uci set luci.main.lang=en && uci commit luci && /etc/init.d/rpcd restart")
     browser()
     r['LuCI']='pass'
-    check('targeted suite update', 'apk --repositories-file /tmp/only add --upgrade pve-set-openlist && grep -qx pve-set-openlist /etc/apk/world && apk info -e pve-set-openlist=4.2.10-r1 && pidof openlist && sqlite3 /etc/openlist/data.db "pragma integrity_check" | grep -x ok')
+    check('targeted suite update', 'grep -qx pve-set-openlist /etc/apk/world && apk info -e pve-set-openlist=4.2.10-r1 && pidof openlist && sqlite3 /etc/openlist/data.db "pragma integrity_check" | grep -x ok')
     c.sendline('poweroff')
     c.expect(q.pexpect.EOF,timeout=120)
     r['shutdown']='pass'
