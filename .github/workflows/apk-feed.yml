@@ -13,6 +13,7 @@ on:
     - cron: '41 19 * * 5'
 permissions:
   contents: read
+  actions: read
 jobs:
   sdk:
     runs-on: ubuntu-24.04
@@ -39,8 +40,26 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential gawk gettext libncurses-dev libssl-dev libzstd-dev python3-setuptools python3-pexpect python3-venv qemu-system-x86 ovmf qemu-utils rsync unzip zlib1g-dev file wget curl zstd xz-utils jq
+      - name: 读取诊断构建编号
+        id: replay
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/apk-feed'
+        run: |
+          if test -f imagebuilder/feed/REPLAY; then
+            grep -xE '[0-9]+' imagebuilder/feed/REPLAY
+            echo "id=$(cat imagebuilder/feed/REPLAY)" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: steps.replay.outputs.id != ''
+        with:
+          name: sdk-test-only
+          path: archive
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.replay.outputs.id }}
+      - name: 仅测试分支复验归档
+        if: steps.replay.outputs.id != ''
+        run: python3 -B imagebuilder/feed/restore_ci.py archive "$RUNNER_TEMP/candidate"
       - name: SDK only
-        if: github.event_name != 'schedule'
+        if: github.event_name != 'schedule' && steps.replay.outputs.id == ''
         run: |
           set -o pipefail
           python3 -Bu imagebuilder/feed/candidate.py "$RUNNER_TEMP/candidate" 2>&1 | tee sdk.log

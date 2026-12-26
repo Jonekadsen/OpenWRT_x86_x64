@@ -11,7 +11,21 @@ out=work/'reports'
 sha='5e7b71659cad8acd7f0f0028a4465b594528c08d16c182bf1addf30b0789016e'
 base=b.download('https://github.com/Jonekadsen/OpenWRT_x86_x64/releases/download/2026%E5%B9%B412%E6%9C%8823%E6%97%A5/immortalwrt-25.12.2-x86-64-generic-squashfs-combined-efi.qcow2',work/'base.qcow2',sha)
 payload=work/'payload.tar'
+# A prior suite revision is a fixture only, never uploaded into the real feed.
+fixture=work/'prior'
+fixture.mkdir()
+apk=work/'ib/staging_dir/host/bin/apk'
+key=work/'prior.key'
+b.run('openssl','ecparam','-name','prime256v1','-genkey','-noout','-out',key)
+b.run('openssl','pkey','-in',key,'-pubout','-out',fixture/'prior.pem')
+(work/'empty').mkdir()
+b.run(apk,'mkpkg','--sign-key',key,'-I','name:pve-set-openlist','-I','arch:noarch',
+      '-I','version:4.2.10-r0','-I','depends:pve-openlist pve-luci-app-openlist pve-luci-i18n-openlist-zh-cn',
+      '-F',work/'empty','-o',fixture/'pve-set-openlist-4.2.10-r0.apk')
+b.run(apk,'--keys-dir',fixture,'mkndx','--sign-key',key,'-o',fixture/'packages.adb',fixture/'pve-set-openlist-4.2.10-r0.apk')
+key.unlink()
 with tarfile.open(payload,'w') as t:
+    t.add(fixture,arcname='prior')
     t.add(work/'feed',arcname='feed')
 
 def browser():
@@ -31,6 +45,10 @@ def browser():
             page.locator('input[name=filter]').first.fill('pve-luci-app-openlist')
             page.locator('input[name=filter]').first.press('Enter')
             page.get_by_text('pve-luci-app-openlist',exact=True).first.wait_for()
+            page.locator('li[data-mode=updates]').click()
+            page.locator('input[name=filter]').fill('pve-set-openlist')
+            page.get_by_text('pve-set-openlist',exact=True).first.wait_for()
+            page.screenshot(path=str(out/'upgrade-visible.png'))
             page.goto(url+'services/adguardhome')
             page.get_by_text('NOT RUNNING',exact=False).first.wait_for()
             if errors: raise ValueError(errors)
@@ -46,6 +64,7 @@ def exercise(c,r):
     check('ready','for n in $(seq 1 50); do pidof dnsmasq && pidof uhttpd && pidof lucky && exit 0; sleep 1; done; exit 1')
     check('payload','tar xf /dev/vdb -C /tmp && cd /tmp/feed && sha256sum -c SHA256SUMS && cp test.pem /etc/apk/keys/feed-test.pem && echo /tmp/feed/packages.adb >/tmp/only')
     check('index','apk --repositories-file /tmp/only update && apk --repositories-file /tmp/only list pve-openlist | grep pve-openlist')
+    check('fixture repo','cp /tmp/prior/prior.pem /etc/apk/keys/ && echo /tmp/prior/packages.adb >>/tmp/only && cp /tmp/only /etc/apk/repositories.d/customfeeds.list')
     check('before','! pidof AdGuardHome && sha256sum /etc/config/dhcp /etc/config/firewall /etc/config/adguardhome >/tmp/before && /etc/init.d/openlist stop && mkdir -p /etc/openlist')
     data=database()
     for i in range(0,len(data),320):
@@ -56,7 +75,7 @@ def exercise(c,r):
     for names in [['luci-app-adguardhome'],['openlist','luci-app-openlist','luci-i18n-openlist-zh-cn'],
                   ['lucky','luci-app-lucky','luci-i18n-lucky-zh-cn'],['netdata'],['luci-app-openclash']]:
         cmd="sed -i -E '/^("+'|'.join(names)+")([=<>@~]|$)/d' /etc/apk/world"
-        target={'openlist':'set-openlist','lucky':'set-lucky','luci-app-adguardhome':'set-adguardhome'}.get(names[0],names[0])
+        target={'openlist':'set-openlist=4.2.10-r0','lucky':'set-lucky','luci-app-adguardhome':'set-adguardhome'}.get(names[0],names[0])
         cmd+=" && apk --repositories-file /tmp/only add pve-"+target
         check(names[0],cmd)
     check('restore standalone core','mkdir -p /etc/openclash && cp -a /tmp/recovery/openclash/. /etc/openclash/ && cp -a /tmp/recovery/config.uci /etc/config/openclash && sha256sum -c /tmp/core.sha')
@@ -68,6 +87,7 @@ def exercise(c,r):
     check('ui login',r"printf 'test-vm-only-43\ntest-vm-only-43\n' | passwd root && uci set luci.main.lang=en && uci commit luci && /etc/init.d/rpcd restart")
     browser()
     r['LuCI']='pass'
+    check('targeted suite update', 'apk --repositories-file /tmp/only add --upgrade pve-set-openlist && grep -qx pve-set-openlist /etc/apk/world && apk info -e pve-set-openlist=4.2.10-r1 && pidof openlist && sqlite3 /etc/openlist/data.db "pragma integrity_check" | grep -x ok')
     c.sendline('poweroff')
     c.expect(q.pexpect.EOF,timeout=120)
     r['shutdown']='pass'

@@ -17,6 +17,11 @@ def main(args):
         root=Path(tmp)/'fs'
         i=args.index('--files')+1
         shutil.copytree(args[i],root,symlinks=True)
+        # SDK rstrip transforms the closed-source executable. Package only the
+        # independently verified signed publisher payload, never the stripped ELF.
+        if name=='lucky':
+            binary=out.parent/'lucky-proof/usr/bin/lucky'
+            shutil.copyfile(binary,root/'usr/bin/lucky')
         args[i]=str(root)
         for f in (root/'lib/apk/packages').glob(name+'.*'):
             if f.suffix=='.list':
