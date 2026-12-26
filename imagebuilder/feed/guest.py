@@ -66,6 +66,7 @@ def exercise(c,r):
     check('index','apk --repositories-file /tmp/only update && apk --repositories-file /tmp/only list pve-openlist | grep pve-openlist')
     check('fixture repo','cp /tmp/prior/prior.pem /etc/apk/keys/ && echo /tmp/prior/packages.adb >>/tmp/only && cp /tmp/only /etc/apk/repositories.d/customfeeds.list')
     check('before','! pidof AdGuardHome && sha256sum /etc/config/dhcp /etc/config/firewall /etc/config/adguardhome >/tmp/before && /etc/init.d/openlist stop && mkdir -p /etc/openlist')
+    check('firewall baseline','cp -p /etc/config/firewall /tmp/fw.initial && uci show firewall >/tmp/fw.uci')
     data=database()
     for i in range(0,len(data),320):
         check('chunk'+str(i),'echo '+data[i:i+320]+' >>/tmp/sql')
@@ -78,6 +79,12 @@ def exercise(c,r):
         target={'openlist':'set-openlist=4.2.10-r0','lucky':'set-lucky','luci-app-adguardhome':'set-adguardhome'}.get(names[0],names[0])
         cmd+=" && apk --repositories-file /tmp/only add pve-"+target
         check(names[0],cmd)
+        if names[0]!='luci-app-openclash':
+            check('firewall after '+names[0], 'test "$(sha256sum </tmp/fw.initial)" = "$(sha256sum </etc/config/firewall)" || { uci show firewall; cat /tmp/fw.uci; exit 1; }')
+    # Legacy OpenClash postrm deletes its include and new uci-defaults
+    # recreates it. Only restore the snapshot if all unrelated entries match.
+    check('firewall guard', r'''uci show firewall >/tmp/fw.after; for f in /tmp/fw.uci /tmp/fw.after; do grep -v '^firewall[.]openclash[.=]' "$f" >"$f.other"; done; cat /tmp/fw.uci /tmp/fw.after; test "$(sha256sum </tmp/fw.uci.other)" = "$(sha256sum </tmp/fw.after.other)"''')
+    check('firewall restore','if ! test "$(sha256sum </tmp/fw.initial)" = "$(sha256sum </etc/config/firewall)"; then cp -p /tmp/fw.initial /etc/config/firewall && fw4 check && /etc/init.d/firewall reload; fi')
     check('restore standalone core','mkdir -p /etc/openclash && cp -a /tmp/recovery/openclash/. /etc/openclash/ && cp -a /tmp/recovery/config.uci /etc/config/openclash && sha256sum -c /tmp/core.sha')
     check('data','sha256sum -c /tmp/db.sha && sha256sum -c /tmp/before && ! pidof AdGuardHome && pidof dnsmasq && nslookup localhost 10.10.10.2 | grep 127.0.0.1')
     check('core preserved','test -x /etc/openclash/core/clash_meta && sh -n /etc/init.d/openclash')
