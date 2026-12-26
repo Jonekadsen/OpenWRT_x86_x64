@@ -23,6 +23,11 @@ jobs:
         run: |
           set -o pipefail
           python3 -Bu imagebuilder/feed/candidate.py "$RUNNER_TEMP/candidate" 2>&1 | tee sdk.log
+      - name: Signed solver and isolated package installation
+        run: |
+          set -o pipefail
+          python3 -B imagebuilder/feed/solver.py "$RUNNER_TEMP/candidate/ib/staging_dir/host/bin/apk" | tee "$RUNNER_TEMP/candidate/reports/solver.json"
+          python3 -B imagebuilder/feed/verify.py "$RUNNER_TEMP/candidate"
       - uses: actions/upload-artifact@v7
         if: always()
         with:

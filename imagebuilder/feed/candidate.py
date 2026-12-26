@@ -42,7 +42,7 @@ def candidate(work):
         assert meta['arch'] in ('noarch','x86_64','all')
         actual[meta['name']]=meta['version']
     assert set(actual)=={'pve-'+x for x in NAMES}
-    b.run(apk,'mkndx','--sign-key',ib/'keys/local-private-key.pem','-o',stage/'packages.adb',*packages)
+    b.run(apk,'--keys-dir',keys,'mkndx','--sign-key',ib/'keys/local-private-key.pem','-o',stage/'packages.adb',*packages)
     b.run(apk,'--keys-dir',keys,'verify',stage/'packages.adb',*packages)
     shutil.copy(keys/'migration-sdk.pem',stage/'test.pem')
     (out/'versions.json').write_text(json.dumps(actual,indent=2))
