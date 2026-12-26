@@ -51,14 +51,15 @@ def exercise(c,r):
     for i in range(0,len(data),320):
         check('chunk'+str(i),'echo '+data[i:i+320]+' >>/tmp/sql')
     check('fixture','base64 -d /tmp/sql | gzip -dc >/etc/openlist/data.db && sha256sum /etc/openlist/data.db >/tmp/db.sha')
+    check('preserve user core', 'mkdir /tmp/recovery && cp -a /etc/openclash /tmp/recovery/ && cp -a /etc/config/openclash /tmp/recovery/config.uci && sha256sum /etc/openclash/core/clash_meta >/tmp/core.sha')
     # Change only the disposable VM's world. A failed test discards the overlay.
     for names in [['luci-app-adguardhome'],['openlist','luci-app-openlist','luci-i18n-openlist-zh-cn'],
                   ['lucky','luci-app-lucky','luci-i18n-lucky-zh-cn'],['netdata'],['luci-app-openclash']]:
         cmd="sed -i -E '/^("+'|'.join(names)+")([=<>@~]|$)/d' /etc/apk/world"
-        cmd+=" && apk --repositories-file /tmp/only add "+' '.join('pve-'+n for n in names)
-        if names[0]=='luci-app-adguardhome':
-            cmd+=' pve-luci-i18n-adguardhome-zh-cn'
+        target={'openlist':'set-openlist','lucky':'set-lucky','luci-app-adguardhome':'set-adguardhome'}.get(names[0],names[0])
+        cmd+=" && apk --repositories-file /tmp/only add pve-"+target
         check(names[0],cmd)
+    check('restore standalone core','mkdir -p /etc/openclash && cp -a /tmp/recovery/openclash/. /etc/openclash/ && cp -a /tmp/recovery/config.uci /etc/config/openclash && sha256sum -c /tmp/core.sha')
     check('data','sha256sum -c /tmp/db.sha && sha256sum -c /tmp/before && ! pidof AdGuardHome && pidof dnsmasq && nslookup localhost 10.10.10.2 | grep 127.0.0.1')
     check('core preserved','test -x /etc/openclash/core/clash_meta && sh -n /etc/init.d/openclash')
     check('services','/etc/init.d/netdata restart && /etc/init.d/lucky restart && uci set openlist.@openlist[0].enabled=1 && /etc/init.d/openlist restart')

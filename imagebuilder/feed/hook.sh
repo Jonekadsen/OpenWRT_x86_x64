@@ -20,3 +20,13 @@ start=s.index('function M.install(work, token, stop, start, running)')
 end=s.index('\nend',start)
 f.write_text(s[:start]+'function M.install() error("Use APK for core updates")'+s[end:])
 PYSDK
+# A removal of the new package must not erase profiles or firewall state.
+python3 - <<'PYOC'
+from pathlib import Path
+p=Path('package/migration/luci-app-openclash/Makefile')
+s=p.read_text()
+start=s.index('define Package/$(PKG_NAME)/postrm')
+end=s.index('\nendef',start)
+assert 'rm -rf /etc/openclash' in s[start:end]
+p.write_text(s[:start]+'define Package/$(PKG_NAME)/postrm\n#!/bin/sh\n\texit 0'+s[end:])
+PYOC

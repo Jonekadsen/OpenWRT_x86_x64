@@ -29,7 +29,7 @@ def verify(work):
     def cmd(*args):
         return b.run(apk,'--no-network','--root',root,'--keys-dir',keys,'--arch','x86_64',
                      '--repositories-file',conf,*args,capture=True)
-    names=['pve-'+n for n in NAMES]+['luci-app-netdata','kernel='+b.RELEASE['kernel']]
+    names=['pve-set-openlist','pve-set-lucky','pve-set-adguardhome','pve-netdata','pve-luci-app-openclash']+['luci-app-netdata','kernel='+b.RELEASE['kernel']]
     urls=cmd('fetch','--recursive','--simulate','--url',*names).splitlines()
     def get(url):
         p=Path(url)

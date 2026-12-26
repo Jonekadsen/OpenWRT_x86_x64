@@ -4,6 +4,7 @@ here=Path(__file__).resolve().parent
 sys.path.insert(0,str(here.parent))
 import build as b
 from pack import NAMES
+import cohort
 
 def candidate(work):
     work=work.resolve()
@@ -32,6 +33,18 @@ def candidate(work):
     b.run('make','-s','_check_keys',cwd=ib)
     apk=ib/'staging_dir/host/bin/apk'
     b.download(b.TARGET_URL+'/feeds.buildinfo',out/'feeds.buildinfo',b.RELEASE['release_metadata']['feeds.buildinfo'])
+    lucky=b.PLUGINS['lucky']
+    pub=work/'publisher'
+    url,digest=lucky['key']
+    b.download(url,pub/'lucky.pem',digest)
+    for n,(rel,digest) in lucky['apks'].items():
+        asset=b.download(lucky['release_url']+rel,work/'official'/Path(rel).name,digest)
+        b.run(apk,'--keys-dir',pub,'verify',asset)
+        if n=='lucky':
+            dest=work/'lucky-proof'
+            dest.mkdir()
+            b.run(apk,'--keys-dir',pub,'extract','--destination',dest,asset)
+            b.fail_unless(b.checksum(dest/'usr/bin/lucky')==lucky['binary_sha256'],'Lucky publisher mismatch')
     b.install_plugins(work,ib,apk,out,['openlist','lucky'])
     packages=sorted(stage.glob('*.apk'))
     keys=work/'sdk-keys'
@@ -42,6 +55,8 @@ def candidate(work):
         assert meta['arch'] in ('noarch','x86_64','all')
         actual[meta['name']]=meta['version']
     assert set(actual)=={'pve-'+x for x in NAMES}
+    cohort.make(b,apk,work,stage,actual)
+    packages=sorted(stage.glob('*.apk'))
     b.run(apk,'--keys-dir',keys,'mkndx','--sign-key',ib/'keys/local-private-key.pem','-o',stage/'packages.adb',*packages)
     b.run(apk,'--keys-dir',keys,'verify',stage/'packages.adb',*packages)
     shutil.copy(keys/'migration-sdk.pem',stage/'test.pem')
