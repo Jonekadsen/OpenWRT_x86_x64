@@ -19,6 +19,7 @@ def candidate(work):
     script=(b.HERE/'sdk-build.sh').read_text()
     anchor="printf '%s\\n' '# CONFIG_ALL is not set'"
     b.fail_unless(script.count(anchor)==1,'SDK hook moved')
+    script=script.replace('    cp "${files[0]}" "$output/"', '    case "$name" in luci-app-adguardhome|luci-i18n-adguardhome-zh-cn) continue;; esac\n    cp "${files[0]}" "$output/"')
     (code/'sdk-build.sh').write_text(script.replace(anchor,'. "$PVE_CODE/hook.sh"\n'+anchor))
     shutil.copy(b.HERE/'netdata-loop.patch',code)
     b.HERE=code

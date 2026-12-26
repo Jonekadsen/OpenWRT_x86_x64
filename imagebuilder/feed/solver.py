@@ -1,5 +1,8 @@
 """Real apk-tools solver, signed fixtures, disposable root, no host repositories."""
-import os, tempfile, subprocess, sys, json, hashlib
+import os, tempfile, subprocess, sys, json
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+from functools import partial
+from threading import Thread
 from pathlib import Path
 
 def test(tool, directory):
@@ -78,6 +81,28 @@ def test(tool, directory):
     index('custom')
     apk('add','localtest')
     result['world']=world.read_text().splitlines()
+    server=ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,directory=str(path('custom'))))
+    worker=Thread(target=server.serve_forever,daemon=True)
+    worker.start()
+    try:
+        db=path('http-test')
+        db.mkdir()
+        path('http-repo').write_text('http://127.0.0.1:%d/packages.adb\n'%server.server_port)
+        def remote(*args):
+            return run(tool,'--root',db,'--arch','x86_64','--keys-dir',path('keys'),
+                       '--repositories-file',path('http-repo'),*args)
+        remote('add','--usermode','--initdb','--no-scripts','pve-zh')
+        result['http']=remote('update')
+        group('2')
+        remote('update')
+        result['http_updates']=remote('list','--upgradable')
+        assert 'pve-zh-2 ' in result['http_updates']
+        remote('add','--no-scripts','--upgrade','pve-zh')
+        assert 'pve-sample-2 ' in remote('list','--installed')
+    finally:
+        server.shutdown()
+        server.server_close()
+        worker.join()
     assert all(x.isalnum() or x.replace('-','').isalnum() for x in result['world'])
     bad=path('custom/packages.adb')
     buf=bytearray(bad.read_bytes())
