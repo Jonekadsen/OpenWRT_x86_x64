@@ -29,6 +29,12 @@ def sign(apk,key,expected,packages,target,old,trusted):
         b.fail_unless(before==after,'package metadata changed')
     b.fail_unless(set(actual)=={'pve-'+n for n in NAMES},'Incomplete release')
     b.fail_unless(not old or any(old.get(n)!=v for n,v in actual.items()),'No new package versions')
+    if old:
+        b.fail_unless(set(old)==set(actual),'unexpected change in package set')
+        for group in ('lucky','openlist','adguardhome'):
+            suite='pve-set-'+group
+            if any(group in n and actual[n]!=old[n] for n in actual):
+                b.fail_unless(actual[suite]!=old[suite],'unchanged suite revision: '+group)
     idx=target/'packages.adb'
     b.run(apk,'--keys-dir',keys,'mkndx','--sign-key',key,'-o',idx,*sorted(target.glob('*.apk')))
     b.run(apk,'--keys-dir',keys,'verify',idx)
@@ -65,6 +71,7 @@ def main(stage, site):
         current.parent.mkdir(parents=True,exist_ok=True)
         old={}
         if current.exists():
+            b.fail_unless(b.checksum(current/'keys/pve-feed.pem')==os.environ['PUBLIC_SHA256'],'unexpected key rotation')
             old=json.loads((current/'versions.json').read_text())
             prev=json.loads((current/'build.json').read_text())['run']
             b.fail_unless(str(prev).isdigit(),'bad run ID')
