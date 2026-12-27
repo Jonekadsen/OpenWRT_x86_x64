@@ -15,6 +15,7 @@ PUBLIC_SHA256=$(openssl pkey -in "$d/private" -pubout | sha256sum | cut -d' ' -f
 export SIGNING_KEY PUBLIC_SHA256
 python3 -B "$here/promote.py" "$1" "$d/site"
 unset SIGNING_KEY
+python3 -B "$here/check-site.py" "$d/site" local "$1/ib/staging_dir/host/bin/apk"
 cd "$d/site/25.12.2/x86_64"
 sha256sum -c SHA256SUMS
 "$1/ib/staging_dir/host/bin/apk" --keys-dir "$PWD/keys" verify packages.adb *.apk

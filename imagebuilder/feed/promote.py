@@ -70,6 +70,9 @@ def main(stage, site):
             b.fail_unless(str(prev).isdigit(),'bad run ID')
             (site/'history').mkdir(exist_ok=True)
             current.rename(site/'history'/str(prev))
+            history=site/"history"
+            for entry in sorted(history.iterdir(),key=lambda p:int(p.name),reverse=True)[2:]:
+                shutil.rmtree(entry)
         actual=sign(apk,private,os.environ['PUBLIC_SHA256'],packages,current,old,trusted)
         info={'run':os.environ['GITHUB_RUN_ID'],'commit':os.environ['GITHUB_SHA'],
               'release':b.RELEASE['version'],'kernel':b.RELEASE['kernel'],

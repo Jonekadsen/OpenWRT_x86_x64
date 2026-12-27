@@ -7,16 +7,21 @@ on:
         default: false
         description: 审核通过后从 main 签名并发布 APK 源
   push:
-    branches: [feature/apk-feed]
-    paths: ['imagebuilder/feed/**', '.github/workflows/apk-feed.yml']
+    branches: [feature/apk-feed, main]
+    paths: ['imagebuilder/feed/**', '.github/workflows/apk-feed.yml', 'imagebuilder/plugins-lock.json']
   schedule:
     - cron: '41 19 * * 5'
 permissions:
   contents: read
   actions: read
+concurrency:
+  group: apk-feed-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   sdk:
     runs-on: ubuntu-24.04
+    outputs:
+      changed: ${{ steps.upstream.outputs.changed }}
     timeout-minutes: 85
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -33,9 +38,6 @@ jobs:
             echo "上游有变化，需要复核源码锁、兼容补丁和版本。" >> "$GITHUB_STEP_SUMMARY"
             echo 'changed=true' >> "$GITHUB_OUTPUT"
           fi
-      - name: 定时检查不使用未经审核的新源码
-        if: github.event_name == 'schedule' && steps.upstream.outputs.changed == 'true'
-        run: exit 1
       - if: github.event_name != 'schedule'
         run: |
           sudo apt-get update
@@ -101,7 +103,7 @@ jobs:
           retention-days: 30
   sign:
     needs: sdk
-    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish
+    if: github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.publish) || github.event_name == 'push')
     environment: apk-production
     permissions:
       contents: read
@@ -157,6 +159,7 @@ jobs:
           (cd 25.12.2/x86_64 && sha256sum -c SHA256SUMS)
           base=$(cat BASE)
           rm BASE
+          test "$(du -sb . | cut -f1)" -lt 950000000
           git init -b apk-site
           git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
           gh auth setup-git
@@ -168,3 +171,57 @@ jobs:
           git add -A
           git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "APK feed $GITHUB_RUN_ID"
           git push origin HEAD:refs/heads/apk-site
+
+      - name: Prepare Pages snapshot
+        run: rm -rf site/.git
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf
+        with:
+          path: site
+          retention-days: 5
+  deploy:
+    needs: publish
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+    runs-on: ubuntu-24.04
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346
+  verify-pages:
+    needs: deploy
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: signed-repository
+          path: site
+      - name: 逐字节核验线上索引、公钥和全部包
+        run: |
+          for delay in 0 15 45 90; do
+            sleep "$delay"
+            python3 imagebuilder/feed/check-site.py site https://jonekadsen.github.io/OpenWRT_x86_x64 && exit 0
+          done
+          exit 1
+  propose:
+    needs: sdk
+    if: github.event_name == 'schedule' && needs.sdk.outputs.changed == 'true'
+    permissions:
+      contents: write
+      pull-requests: write
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: sdk-test-only
+          path: report
+      - name: 提交上游变化供审核
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash imagebuilder/feed/propose.sh report/upstream.json
