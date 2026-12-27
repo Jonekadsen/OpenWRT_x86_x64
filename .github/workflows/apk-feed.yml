@@ -203,9 +203,14 @@ jobs:
           path: site
       - name: 逐字节核验线上索引、公钥和全部包
         run: |
+          PYTHONPATH=imagebuilder/feed python3 -B - <<'PY'
+          from candidate import b, Path
+          name,digest=b.RELEASE['imagebuilder']
+          b.unpack(b.download(b.TARGET_URL+'/'+name,Path(name).resolve(),digest),Path('ib').resolve())
+          PY
           for delay in 0 15 45 90; do
             sleep "$delay"
-            python3 imagebuilder/feed/check-site.py site https://jonekadsen.github.io/OpenWRT_x86_x64 && exit 0
+            python3 imagebuilder/feed/check-site.py site https://jonekadsen.github.io/OpenWRT_x86_x64 "$PWD/ib/staging_dir/host/bin/apk" && exit 0
           done
           exit 1
   propose:

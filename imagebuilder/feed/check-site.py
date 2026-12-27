@@ -31,7 +31,8 @@ with tempfile.TemporaryDirectory() as d:
         repo=work/'repo'
         repo.write_text(f'{url}/{prefix}/packages.adb\n')
         apk=[sys.argv[3],'--root',db,'--arch','x86_64','--keys-dir',root/'keys','--repositories-file',repo]
-        subprocess.run(apk+['--initdb','--usermode','update'],check=True)
+        subprocess.run(apk+['add','--initdb','--usermode','--no-scripts'],check=True)
+        subprocess.run(apk+['update'],check=True)
         listing=subprocess.check_output(apk+['list','--available'],text=True)
         for p in root.glob('*.apk'):
             if p.stem+' ' not in listing:
