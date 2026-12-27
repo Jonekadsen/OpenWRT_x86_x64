@@ -25,10 +25,29 @@ base-files、kernel、libc 继续使用原固件约束。官方 adguardhome 也�
 ## 构建、信任和发布
 
 - .github/workflows/apk-feed.yml 独立运行，使用官方 IB 提供的 apk 和 SDK，不执行 make image。测试虚拟机只使用摘要固定的公开 Phase 4.3 QCOW2。固件工作流及 Release 附件不变。
-- 每周六北京时间 03:41 比较上游记录。GitHub 只按默认分支计划触发。无变化跳过构建。有变化停在复核，检查版本、SDK feed、具体源码提交和摘要，更新 feed-lock.json、plugins-lock.json 与套件修订号，重新验收。当前没有无人值守信任新源码、删除补丁或安装的路径。开发分支 push 和手动触发用于候选。测试密钥每次生成，只上传公钥。
-- 正式发布需要另行审核合入 main。仓库设置独立的 apk-production 受保护环境，仅准 main、要求人工批准。可信离线环境生成独立 P-256 私钥，权限 0600，离线加密备份。将 PEM 通过 GitHub 环境 Secret APK_SIGNING_KEY 注入，仅签名步骤使用。用 openssl pkey -in private.pem -pubout 得到的公钥 PEM 文件 SHA256 保存为环境变量 APK_PUBLIC_SHA256，并在独立可信渠道留存指纹。不得沿用测试密钥、将私钥发到聊天或提交进仓库。密钥轮换先部署新公钥，交叉验证并保留旧公钥至回滚期结束。
-- 手动触发 publish 只对 main 新构建生效。SDK、真实依赖、KVM、浏览器与退出检查通过后才进入独立签名任务。签名机不执行 APK 脚本。仅修正 host adbsign 加载 --keys-dir 的顺序，最终用未修改的官方 APK 工具验证。发布任务无私钥，通过快进推送独立 apk-site 分支保存当前和历史版本。拒绝并发覆盖。常规报告留 Actions，保留 30 天。生产前评估 GitHub Pages 站点容量与单文件限制，长期历史应配合对象存储，不能无限增长。
-- 建议 Pages 从 apk-site 根目录部署，预期索引路径 /OpenWRT_x86_x64/25.12.2/x86_64/packages.adb。当前未启用，不能当成可用 URL。部署后先在克隆机检查公开 URL、HTTPS、响应内容、缓存更新、签名与离线回退。任何测试构建不能作为正式签名来源。
+
+### 管理员一次性操作
+
+在自己信任的 Linux、macOS 或 WSL 电脑上使用 Python 3、OpenSSL、GitHub CLI。先检查脚本，确认使用仓库所有者账号。不要在 Actions、路由器、公共终端或其他人的电脑上生成密钥。
+
+```bash
+gh auth login --hostname github.com --web
+gh repo clone Jonekadsen/OpenWRT_x86_x64 apk-admin -- --branch feature/apk-feed --single-branch
+cd apk-admin
+git rev-parse HEAD
+cat scripts/setup-apk-production.py
+python3 scripts/setup-apk-production.py
+```
+
+已经检出审核过的 PR 代码时，只需执行最后一条。脚本会在尚未开启时启用 Pages 的 GitHub Actions 模式，创建缺失的 apk-production 环境，只允许 Branch main，不放行同名标签。已存在但规则不符时停止。脚本不更改分支保护、审核人、现有密钥或其他软件源。需要当前账号具备配置 Pages、部署环境、环境 Secret 和变量的权限。无需把账号凭证交给其他人。
+
+- 设置入口为 [Pages](https://github.com/Jonekadsen/OpenWRT_x86_x64/settings/pages) 和 [Environments](https://github.com/Jonekadsen/OpenWRT_x86_x64/settings/environments)。若手动操作，选择 GitHub Actions，新建 apk-production，在 Deployment branches and tags 选择 Selected branches and tags，仅添加 Branch main。建议设置 Required reviewers。启用后每次签名需要审批。若 github-pages 环境另有限制，也需放行 main。
+- 脚本在 ~/.immortalwrt-apk-production 中生成 P-256 私钥 private.pem（0600），通过标准输入交给 gh secret set，写入环境 Secret APK_SIGNING_KEY。公钥 pve-feed.pem 的 SHA256 存入同一环境变量 APK_PUBLIC_SHA256。请将整个目录立即备份至离线加密介质，单独保存公钥指纹。环境 Secret 无法读回。中断后保留目录，已写入 Secret 时禁止重复初始化。
+- 先审核 PR，再决定合并。主分支相关路径变更会触发候选构建，手动运行 APK feed candidate 需选择 main 并勾选 publish 才会发布。主分支以外无法通过此流程发布。合并前请确认仓库的 Actions 设置允许 GitHub Actions 创建 PR，自动提案只使用 contents:write 和 pull-requests:write，不自动批准。
+- 每周六北京时间 03:41 从默认分支检测上游。无变化跳过 SDK。变化时维护 automation/apk-upstream 分支及草稿 PR，仅记录发现结果。同一结果不重复提交。审核者核对上游签名、摘要、补丁、SDK 配方及版本，更新构建锁和套件修订号。使用 GITHUB_TOKEN 创建提案不会可靠触发下游构建，请对提案分支手动运行 publish 关闭的测试。不要单独合入未经复核的检测记录。
+- SDK、依赖、KVM、浏览器、签名预演和本地 HTTP 刷新通过后，签名任务检查既有版本，版本集合未变时跳过发布。拒绝降级、未配套更新的套件和意外换钥。签名机不执行包脚本。主机 adbsign 仅修正加载 --keys-dir 的顺序，最后用未修改的官方工具验证。
+- 发布任务不持有私钥，快进写入 apk-site，再将去除 Git 元数据的快照交给 Pages Actions 部署。站点保留当前和最近两期历史，超过 950 MB 停止。旧提交仍占 Git 历史空间，需监控配额。Actions 测试归档保留 30 天，签名快照和 Pages 归档保留 5 天。
+- 预期地址为 https://jonekadsen.github.io/OpenWRT_x86_x64/25.12.2/x86_64/packages.adb 。verify-pages 比对远端每个文件与本次签名产物，并用隔离 APK 根验证 update 和包列表。首次通过前不应订阅。发布后校验失败不会自动撤销线上内容，应暂停推广。部署失败优先在归档有效期内重跑失败任务，重新构建相同版本会跳过发布。不得通过关闭签名验证排错。
 
 ## 生产迁移前置与回滚
 
@@ -57,3 +76,9 @@ base-files、kernel、libc 继续使用原固件约束。官方 adguardhome 也�
 | 发布 | PARTIAL。临时独立签名与二次验证通过。正式 sign、publish 明确跳过。未建立持久密钥、线上订阅地址、真实版本历史，未在默认分支验证定时器。 |
 
 修复记录包括 SDK 包扫描标记、独立校验清单、Lucky rstrip 改变二进制摘要、Lucky 启动异步注册防火墙规则、受限网络中 LuCI 无法使用官方远程源，以及备份路径应为绝对路径。完整重跑没有使用 REPLAY，也没有关闭校验。Lucky 中文包为 SDK 构建的 0.261212.78587，不能直接套用以前官方预编译包 0.261104.04254 的版本约束。
+
+## PR #9 发布流程复验
+
+- [首次预演](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/52072847353)失败于 APK 3.0.5 不支持对 update 使用 --initdb。改由 add 初始化空数据库，再 update。[归档复测](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/52072920636)通过。
+- [完整 SDK 重建](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/52073152947)使用 0d9baae7c929d46e78ba3036e657cdd1a9da575f，无 REPLAY。隔离安装、KVM、LuCI、临时密钥复签、错误身份与降级拒绝、HTTP 文件逐项比对及 APK 刷新均通过，返回 13 个包。[verified-feed 测试 ZIP](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/52073152947/artifacts/17961774536) 的 GitHub 归档摘要为 1529f83a54380886224c8c28e7ddff6a1346bda15179fbc1d43f6e91f59d77da。
+- 初始化脚本以模拟 GitHub 接口和临时密钥验证权限、指纹、拒绝覆盖。提案脚本以本地 Git 远端和模拟 PR 接口验证首次创建、重复跳过和后续提交。正式 sign、publish、deploy、verify-pages 以及定时 propose 均跳过。未验证线上密钥、Pages、定时触发或真实自动 PR 权限。
