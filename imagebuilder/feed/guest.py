@@ -113,8 +113,7 @@ def exercise(c,r):
     check('after update','sha256sum -c /tmp/before && pidof dnsmasq && pidof lucky && pidof netdata && ! pidof AdGuardHome && nslookup localhost 10.10.10.2 | grep 127.0.0.1')
     # sysupgrade selects changed conffiles. Mark the synthetic configs so
     # that a factory-identical file is not mistaken for user data.
-    check('backup inventory', 'for f in lucky openclash openlist adguardhome; do test -s /etc/config/$f && echo "# feed fixture" >>/etc/config/$f || exit 1; done; sysupgrade -l >/tmp/keep && grep -E "openlist|lucky|openclash|adguardhome" /tmp/keep; for p in /etc/openlist/data.db /etc/config/lucky /etc/config/openclash /etc/config/openlist /etc/config/adguardhome; do grep -Fxq "$p" /tmp/keep || exit 1; done')
-    check('backup inventory','sysupgrade -l >/tmp/keep && grep -qx "etc/openlist/data.db" /tmp/keep && grep -q "etc/config/openclash$" /tmp/keep && grep -q "etc/config/lucky$" /tmp/keep')
+    check('backup inventory', 'for f in lucky openclash openlist adguardhome; do test -s /etc/config/$f && echo "# feed fixture" >>/etc/config/$f || exit 1; done; sysupgrade -l >/tmp/keep || exit 1; for p in /etc/openlist/data.db /etc/config/lucky /etc/config/openclash /etc/config/openlist /etc/config/adguardhome; do grep -Fxq "$p" /tmp/keep || exit 1; done')
     c.sendline('poweroff')
     c.expect(q.pexpect.EOF,timeout=120)
     r['shutdown']='pass'
