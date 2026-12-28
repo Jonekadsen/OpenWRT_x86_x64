@@ -18,5 +18,8 @@ root.mkdir()
 packages=sorted((w/'packages').glob('*.apk'))
 assert len(packages)==13
 b.run(apk,'--keys-dir',keys,'verify',*packages)
-b.run(apk,'--root',root,'--arch','x86_64','--keys-dir',keys,'--repositories-file',config,
-      '--no-network','add','--initdb','--usermode','--no-scripts','--simulate',*packages,'luci-app-netdata','kernel='+b.RELEASE['kernel'])
+def add(*args):
+    b.run(apk,'--root',root,'--arch','x86_64','--keys-dir',keys,'--repositories-file',config,
+          '--no-network','add','--usermode','--no-scripts',*args)
+add('--initdb')
+add('--simulate',*packages,'luci-app-netdata','kernel='+b.RELEASE['kernel'])

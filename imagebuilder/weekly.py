@@ -80,7 +80,8 @@ def discover(repo):
             changes.append(name)
         else:
             path = ROOT / name
-        shutil.copyfile(path, out / name)
+        if path != out / name:
+            shutil.copyfile(path, out / name)
     validate_inventory(out)
     summary('更新项目 ' + ', '.join(changes) if changes else '未检测到更新，跳过构建和发布。')
     if changes and previous == datetime.now(timezone.utc).strftime('%Y年%m月%d日'):

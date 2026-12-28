@@ -25,7 +25,7 @@ def candidate(work):
     b.HERE=code
     lock=json.loads((here/'source-lock.json').read_text())
     b.PLUGINS['openclash']['source']=lock['openclash']
-    b.PLUGINS['openclash']['minimum']['luci-app-openclash']='0.48.026'
+    b.PLUGINS['openclash']['minimum']['luci-app-openclash']='0.48.027'
     url,digest=lock['adguardhome']
     b.download(url,work/'downloads/agh.tgz',digest)
     ib=work/'ib'
