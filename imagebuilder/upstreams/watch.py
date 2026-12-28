@@ -25,6 +25,12 @@ def main(out):
     stable=re.findall('href="[.]/v([0-9]+[.][0-9]+[.][0-9]+)/"',lucky)
     report['Lucky-site']=max(stable,key=lambda s:tuple(map(int,s.split('.'))))
     report['ImmortalWrt-packages']=api('repos/immortalwrt/packages/commits?sha=openwrt-25.12&path=admin/netdata&per_page=1')[0]['sha']
+    core=api("repos/vernesong/OpenClash/commits/core")["sha"]
+    url="https://raw.githubusercontent.com/vernesong/OpenClash/"+core+"/dev/core_version"
+    alpha,smart=fetch(url).strip().splitlines()[:2]
+    if not re.fullmatch("alpha-g[0-9a-f]+",alpha) or not re.fullmatch("alpha-smart-g[0-9a-f]+",smart):
+        raise ValueError("Unexpected core metadata")
+    report["cores"]={"url":url,"mihomo":alpha,"smart":smart}
     print(json.dumps(report,indent=2))
     out.write_text(json.dumps(report,indent=2)+'\n')
 if __name__=='__main__':
