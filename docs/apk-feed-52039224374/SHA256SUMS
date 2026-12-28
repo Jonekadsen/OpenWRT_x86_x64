@@ -1,0 +1,15 @@
+e2a7bc2ec601e2dab752c7cc5e3c9338814fe24ccc01ecfa83ea5693d9a77d75  packages.adb
+0355e7a086c428d2c4ea688ea01c4ecd43dcda7ae623ee65991956413a0c0495  pve-luci-app-adguardhome-1.1.3-r1.apk
+9e3104d3044059827ff9e030cb8f3b54969164e70628b473a7f7f7730deae3cf  pve-luci-app-lucky-3.0.0-r31.apk
+659cc745dfca770461af374fe9657caa1ceb26120f9b25e71d0b5349e12398f8  pve-luci-app-openclash-0.48.026.apk
+14d8d09be6eea3812653d49dba2a10983c919dba51e9f9af61b34cb629548ca5  pve-luci-app-openlist-4.2.4-r1.apk
+9bfbc6b0dc955ba0a3b7b8877ded8cbcbd4fcc380a9bb549f9b6583f29101fd0  pve-luci-i18n-adguardhome-zh-cn-1.1.3-r1.apk
+184e7fcd289df058e65616a35f5d46e687eaabdb33fec8c831b2f66c54e0cc75  pve-luci-i18n-lucky-zh-cn-0.261212.78587.apk
+03758a9e7b247ad7350660f9d115b22ce457f98d47643b72dbea77b7ec5963b7  pve-luci-i18n-openlist-zh-cn-0.261119.12481.apk
+279efa926d3147494abad8f9245f670ba4cd53b3fa3673252d11b89a9f5a0f01  pve-lucky-3.10.0-r1.apk
+42710f021d80771821a884c3ddec8b2b1ec88d27a0a56415ff8cc887072bc297  pve-netdata-1.38.1-r4.apk
+6623b8af23b935d01e26bf5889588f9172d771fb6706dfc30e6567a8dbf8c341  pve-openlist-4.2.10-r1.apk
+d7675fe308bb30f4429d02da8c2cb596bafff1c4bd69c49693b291cfff2cb88d  pve-set-adguardhome-1.1.3-r1.apk
+edcb39329f502ef5cff9f7df6619665a44378068a8fc5b05b2babda5d9e6183d  pve-set-lucky-3.10.0-r1.apk
+f142e4aa3be713dc53f5dd35bd81183a57b9141a72dd260e89faf1c5bf47cf0f  pve-set-openlist-4.2.10-r1.apk
+ee5febffcd4dcb19f43fc8d6d111fc77ad591c495581336d194d9adbd01701d3  test.pem

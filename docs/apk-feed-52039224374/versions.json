@@ -1,0 +1,15 @@
+{
+  "pve-luci-app-adguardhome": "1.1.3-r1",
+  "pve-luci-app-lucky": "3.0.0-r31",
+  "pve-luci-app-openclash": "0.48.026",
+  "pve-luci-app-openlist": "4.2.4-r1",
+  "pve-luci-i18n-adguardhome-zh-cn": "1.1.3-r1",
+  "pve-luci-i18n-lucky-zh-cn": "0.261212.78587",
+  "pve-luci-i18n-openlist-zh-cn": "0.261119.12481",
+  "pve-lucky": "3.10.0-r1",
+  "pve-netdata": "1.38.1-r4",
+  "pve-openlist": "4.2.10-r1",
+  "pve-set-openlist": "4.2.10-r1",
+  "pve-set-lucky": "3.10.0-r1",
+  "pve-set-adguardhome": "1.1.3-r1"
+}

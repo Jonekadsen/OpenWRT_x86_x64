@@ -136,8 +136,8 @@ if mode == 'plugins':
     fail_unless(re.fullmatch('alpha-g[0-9a-f]+',tag), 'Unexpected Developer version')
     report['openclash-developer'] = {'version':tag, 'commit':sha}
     if sha != old:
-        comparison = json.loads(fetch(f'{api}/compare/{old}...{sha}'))
-        fail_unless(comparison['status']=='ahead', 'Core history diverged, review required')
+        import core_history
+        core_history.check(api,old,sha,fetch)
     url = root+sha+'/'+asset
     blob = json.loads(fetch(f'{api}/contents/{asset}?ref={sha}'))['sha']
     with tempfile.TemporaryDirectory() as tmp:
