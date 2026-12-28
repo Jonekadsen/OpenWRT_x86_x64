@@ -1,0 +1,218 @@
+{
+  "baseline": {
+    "origin": "用户此前提供的版本记录，非实时采集，不作为安装授权",
+    "apk": {
+      "openlist": "4.2.10-r1",
+      "luci-app-openlist": "4.2.4-r1",
+      "luci-i18n-openlist-zh-cn": "0.261119.12481",
+      "lucky": "3.10.0-r1",
+      "luci-app-lucky": "3.0.0-r31",
+      "luci-i18n-lucky-zh-cn": "0.261104.04254",
+      "luci-app-openclash": "0.48.026",
+      "adguardhome": "1.0.1-r1",
+      "luci-app-adguardhome": "26.298.29275~c84adb9",
+      "netdata": "1.38.1-r4"
+    },
+    "runtime": {
+      "openlist": "4.2.10",
+      "openlist-web": "4.2.10",
+      "lucky": "3.10.0",
+      "mihomo": "alpha-eaaec36"
+    }
+  },
+  "rows": [
+    {
+      "name": "openlist",
+      "apk": "4.2.10-r1",
+      "runtime": "4.2.10",
+      "channel": "OpenListTeam",
+      "target": "v4.2.10",
+      "change": "相同版本",
+      "url": "https://github.com/OpenListTeam/OpenList/releases/tag/v4.2.10",
+      "route": "SDK",
+      "review": "核对 Web、数据库、TLS、libgcc",
+      "verified_installable": false
+    },
+    {
+      "name": "luci-app-openlist",
+      "apk": "4.2.4-r1",
+      "runtime": null,
+      "channel": "OpenList-OpenWRT 套件",
+      "target": "v4.2.10",
+      "change": "随套件复核",
+      "url": "https://github.com/OpenListTeam/OpenList-OpenWRT/releases/tag/v4.2.10",
+      "route": "SDK",
+      "review": "核对 Web、数据库、TLS、libgcc",
+      "verified_installable": false
+    },
+    {
+      "name": "luci-i18n-openlist-zh-cn",
+      "apk": "0.261119.12481",
+      "runtime": null,
+      "channel": "OpenList-OpenWRT 套件",
+      "target": "v4.2.10",
+      "change": "随套件复核",
+      "url": "https://github.com/OpenListTeam/OpenList-OpenWRT/releases/tag/v4.2.10",
+      "route": "SDK",
+      "review": "核对 Web、数据库、TLS、libgcc",
+      "verified_installable": false
+    },
+    {
+      "name": "lucky",
+      "apk": "3.10.0-r1",
+      "runtime": "3.10.0",
+      "channel": "Lucky 稳定套件",
+      "target": "3.8.1",
+      "change": "禁止降级",
+      "url": "https://release.66666.host/",
+      "route": "官方签名三包优先",
+      "review": "保留已审 Beta，核对二进制与发布者",
+      "verified_installable": false
+    },
+    {
+      "name": "luci-app-lucky",
+      "apk": "3.0.0-r31",
+      "runtime": null,
+      "channel": "Lucky 稳定套件",
+      "target": "3.8.1",
+      "change": "禁止降级",
+      "url": "https://release.66666.host/",
+      "route": "官方签名三包优先",
+      "review": "保留已审 Beta，核对二进制与发布者",
+      "verified_installable": false
+    },
+    {
+      "name": "luci-i18n-lucky-zh-cn",
+      "apk": "0.261104.04254",
+      "runtime": null,
+      "channel": "Lucky 稳定套件",
+      "target": "3.8.1",
+      "change": "禁止降级",
+      "url": "https://release.66666.host/",
+      "route": "官方签名三包优先",
+      "review": "保留已审 Beta，核对二进制与发布者",
+      "verified_installable": false
+    },
+    {
+      "name": "luci-app-openclash",
+      "apk": "0.48.026",
+      "runtime": null,
+      "channel": "stable",
+      "target": "v0.48.002",
+      "change": "禁止降级",
+      "url": "https://github.com/vernesong/OpenClash/releases/tag/v0.48.002",
+      "route": "SDK",
+      "review": "验证升级脚本、卸载保护及依赖",
+      "verified_installable": false
+    },
+    {
+      "name": "luci-app-openclash",
+      "apk": "0.48.026",
+      "runtime": null,
+      "channel": "dev",
+      "target": "0.48.027",
+      "change": "较新候选",
+      "url": "https://github.com/vernesong/OpenClash/commit/8a15c63cb58075eaba5b304c73b0e6309f25ca09",
+      "route": "SDK",
+      "review": "验证升级脚本、卸载保护及依赖",
+      "verified_installable": false
+    },
+    {
+      "name": "mihomo",
+      "apk": null,
+      "runtime": "alpha-eaaec36",
+      "channel": "MetaCubeX stable",
+      "target": "v1.19.36",
+      "change": "仅参考",
+      "url": "https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.36",
+      "route": "官方核心",
+      "review": "不跨渠道",
+      "verified_installable": false
+    },
+    {
+      "name": "mihomo",
+      "apk": null,
+      "runtime": "alpha-eaaec36",
+      "channel": "OpenClash Developer",
+      "target": "alpha-g1014944",
+      "change": "标识不同，核对提交",
+      "url": "https://raw.githubusercontent.com/vernesong/OpenClash/53a0e9a7df31e3f197fe991b8506f4bc384745b1/dev/core_version",
+      "route": "官方核心",
+      "review": "核验架构和摘要，不切换核心",
+      "verified_installable": false
+    },
+    {
+      "name": "smart",
+      "apk": null,
+      "runtime": null,
+      "channel": "OpenClash Developer",
+      "target": "alpha-smart-g71d0268",
+      "change": "未采集",
+      "url": "https://raw.githubusercontent.com/vernesong/OpenClash/53a0e9a7df31e3f197fe991b8506f4bc384745b1/dev/core_version",
+      "route": "官方核心",
+      "review": "核验架构和摘要，不切换核心",
+      "verified_installable": false
+    },
+    {
+      "name": "adguardhome",
+      "apk": "1.0.1-r1",
+      "runtime": null,
+      "channel": "ImmortalWrt 25.12.2",
+      "target": "1.0.3-r1",
+      "change": "较新候选",
+      "url": "https://github.com/immortalwrt/packages/tree/openwrt-25.12/net/adguardhome",
+      "route": "官方 APK",
+      "review": "保留 procd 和 DNS",
+      "verified_installable": false
+    },
+    {
+      "name": "netdata",
+      "apk": "1.38.1-r4",
+      "runtime": null,
+      "channel": "ImmortalWrt 25.12.2",
+      "target": "1.38.1-r3",
+      "change": "禁止降级",
+      "url": "https://github.com/immortalwrt/packages/tree/openwrt-25.12/admin/netdata",
+      "route": "SDK",
+      "review": "验证 METASYNC 补丁",
+      "verified_installable": false
+    },
+    {
+      "name": "luci-app-adguardhome",
+      "apk": "26.298.29275~c84adb9",
+      "runtime": null,
+      "channel": "MinimaxFlora",
+      "target": "v1.1.3",
+      "change": "跨项目适配",
+      "url": "https://github.com/MinimaxFlora/luci-app-adguardhome/releases/tag/v1.1.3",
+      "route": "SDK",
+      "review": "排除核心下载、服务替换和 DNS 重定向",
+      "verified_installable": false
+    },
+    {
+      "name": "luci-i18n-adguardhome-zh-cn",
+      "apk": null,
+      "runtime": null,
+      "channel": "MinimaxFlora",
+      "target": "v1.1.3",
+      "change": "跨项目适配",
+      "url": "https://github.com/MinimaxFlora/luci-app-adguardhome/releases/tag/v1.1.3",
+      "route": "SDK",
+      "review": "排除核心下载、服务替换和 DNS 重定向",
+      "verified_installable": false
+    },
+    {
+      "name": "netdata",
+      "apk": "1.38.1-r4",
+      "runtime": null,
+      "channel": "Netdata 上游",
+      "target": "v2.13.1",
+      "change": "较新候选",
+      "url": "https://github.com/netdata/netdata/releases/tag/v2.13.1",
+      "route": "SDK",
+      "review": "上游版本不代表发行版配方可用",
+      "verified_installable": false
+    }
+  ],
+  "recipe": "3f37537ae8f410bd300852330a0e540d71c70a95"
+}
