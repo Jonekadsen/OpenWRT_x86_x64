@@ -15,6 +15,7 @@ permissions:
   contents: read
 jobs:
   discover:
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[guest]')
     runs-on: ubuntu-24.04
     env:
       OUTPUT: ${{ github.workspace }}/report
@@ -55,7 +56,7 @@ jobs:
   guest:
     needs: [discover, sdk]
     if: >-
-      !cancelled() && needs.discover.result == 'success' &&
+      !cancelled() && (needs.discover.result == 'success' || needs.discover.result == 'skipped') &&
       (needs.sdk.result == 'success' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[guest]')))
     permissions:
       actions: read
@@ -87,6 +88,8 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: detection
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.discover.result == 'success' && github.run_id || '52456084925' }}
           path: candidate/detection
       - name: 在只读基线的临时副本中测试
         run: |

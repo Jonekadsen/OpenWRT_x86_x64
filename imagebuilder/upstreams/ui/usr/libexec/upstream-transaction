@@ -39,7 +39,7 @@ apk verify packages.adb
 echo "$PWD/packages.adb" >official
 mkdir -p verified
 rm -f "verified/$old"
-apk --no-network --repositories-file "$PWD/official" fetch -o verified 'luci-app-adguardhome=26.298.29275~c84adb9'
+apk --no-network --repositories-file "$PWD/official" fetch -o verified luci-app-adguardhome
 cmp "verified/$old" "$old"
 for f in "$app" "$lang" "$suite"; do
     grep -Fqx "$(sha256sum "$f")" SHA256SUMS

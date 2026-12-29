@@ -25,7 +25,7 @@ b.run(apk,'--keys-dir',work/'ib/keys','verify',index)
 (work/'repo').write_text(str(index)+'\n')
 (work/'verified').mkdir()
 b.run(apk,'--arch','x86_64','--keys-dir',work/'ib/keys','--no-network','--repositories-file',work/'repo',
-      'fetch','-o',work/'verified','luci-app-adguardhome=26.298.29275~c84adb9')
+      'fetch','-o',work/'verified','luci-app-adguardhome')
 assert b.checksum(work/'verified'/old)==b.checksum(work/old)
 b.run('openssl','ecparam','-name','prime256v1','-genkey','-noout','-out',work/'ui.key')
 b.run('openssl','pkey','-in',work/'ui.key','-pubout','-out',work/'ui.pem')
