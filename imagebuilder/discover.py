@@ -1,6 +1,6 @@
 """Read-only discovery. Stage candidates outside the checkout."""
 import copy
-import plugin_candidates
+import plugin_candidates, daily
 import gzip
 from release_metadata import signed_metadata
 from feed_inventory import changes, inventory
@@ -26,7 +26,7 @@ def fetch(url):
 
 def plugins():
     for repo in ['OpenListTeam/OpenList',
-                 'OpenListTeam/OpenList-OpenWRT']:
+                 'OpenListTeam/OpenList-OpenWRT','MinimaxFlora/luci-app-adguardhome']:
         try:
             api = 'https://api.github.com/repos/' + repo
             releases = json.loads(fetch(api + '/releases?per_page=30'))
@@ -63,6 +63,8 @@ def release(work):
     candidate = signed_metadata(ib,work,RELEASE['version'])
     latest = max(report['stable'],key=lambda v:tuple(map(int,v.split('.'))))
     if tuple(map(int,latest.split('.'))) > tuple(map(int,RELEASE['version'].split('.'))):
+        report['review_release']=latest
+    if os.getenv('REVIEW_NEXT_RELEASE')=='1' and 'review_release' in report:
         candidate = signed_metadata(ib,work/'next',latest)
         snapshot = inventory(work/'next/imagebuilder',work/'next',candidate)
         (out/'feed-inventory.json.gz').write_bytes(gzip.compress(json.dumps(snapshot,sort_keys=True).encode(),mtime=0))
@@ -86,6 +88,19 @@ def release(work):
     kernel = json.loads((work/'profiles.json').read_text())['linux_kernel']
     abi = f"{kernel['version']}~{kernel['vermagic']}-r{kernel['release']}"
     fail_unless(abi == RELEASE['kernel'], 'Kernel ABI mismatch')
+    report['installed_updates']=daily.relevant(delta)
+    import build
+    native=RELEASE.get('netdata_native','1.38.1-r4')
+    for entries in delta.values():
+        if 'netdata' not in entries:
+            continue
+        target=entries['netdata'][2]
+        if target and build.compare(ib/'staging_dir/host/bin/apk',target,native)=='>':
+            fail_unless(re.fullmatch(r'1[.]\d+[.]\d+-r\d+',target),'Netdata major version needs review')
+            candidate['netdata_native']=target
+            report['installed_updates']['netdata']=[native,target]
+        elif 'netdata_native' in RELEASE:
+            fail_unless(target==native,'Netdata regression')
     if report['changed']:
         (out/'feed-diff.json').write_text(json.dumps(delta, ensure_ascii=False, indent=2))
         snapshot = inventory(ib,work,candidate)
@@ -120,7 +135,7 @@ if mode == 'plugins':
     candidate['openclash'].pop('reviewed_release', None)
     dev = report['openclash-dev']
     minimum = candidate['openclash']['minimum']
-    if version('v'+dev['version']) > version('v'+minimum['luci-app-openclash']):
+    if daily.dev_changed(candidate['openclash']['source'][0].split('/')[-1],dev,minimum['luci-app-openclash'],fetch):
         source = 'https://codeload.github.com/vernesong/OpenClash/tar.gz/'+dev['sha']
         with tempfile.TemporaryDirectory() as tmp:
             archive = download(source,Path(tmp)/'source.tar.gz')
@@ -177,6 +192,7 @@ if mode == 'plugins':
     else:
         fail_unless(sha != old and digest != current['archive'][1], 'Inconsistent Developer update')
         current.update(version=tag, archive=[url,digest])
+    daily.adguard(report,candidate,fetch)
     for name in ['openlist','lucky']:
         try:
             updated = copy.deepcopy(candidate[name])

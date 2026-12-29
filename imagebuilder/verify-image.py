@@ -57,6 +57,8 @@ def report(apk, output, current):
             elif order == '=':
                 equivalent[name] = [previous[name], current[name]]
     missing = sorted(set(POLICY['required']) - current.keys())
+    if current.get('netdata')!=RELEASE.get('netdata_native','1.38.1-r4'):
+        missing.append('Netdata version mismatch')
     if current.get('kernel') != RELEASE['kernel']:
         missing.append(f'kernel={RELEASE["kernel"]}')
     for plugin in PLUGINS.values():

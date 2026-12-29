@@ -122,12 +122,13 @@ class WeeklyTests(unittest.TestCase):
                 'rolling':dict(target=sha,cases={str(i):{'upgrade' if i else 'SQLite':'pass'} for i in (1,8,24,32,58,60,128,256,0)}),
                 'history':dict(target=sha,sources={'release':[42,'old']},cases={'release-new':{'restored':'pass'}}),
                 'openclash-ui':dict(image=sha,files=['status.htm'],native=True),
+                'luci-zh':dict(qcow2=disk,checks={'Chinese views':'pass'}),
                 'plugins':[],'lucky-inputs':[],
                 'plugins-lock':dict(lucky=dict(release_url='https://release.66666.host/v3.10.0/')),
                 'reboot':dict(qcow2_sha256=disk,checks={'kvm-0':{'cold':'pass','warm 1':'pass',
                     'warm 2':'pass','warm 3':'pass'},'kvm-1':{'cold':'pass'},'kvm-2':{'cold':'pass'}}),
                 'pve-static':dict(img_sha256=sha,uncovered=[],efi_bytes=512<<20,efi_free_bytes=490<<20),
-                'pve-diff':dict(added=[],missing=[],returned=[]),
+                'pve-diff':dict(added=sorted(__import__('firmware_plugins').EXTRAS),missing=[],returned=[]),
                 'migration-diff':dict(missing_required=[],unexpected_explicit_removals=[],downgraded={})
             }.items():
                 if name=='rolling':

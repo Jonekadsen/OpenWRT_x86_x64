@@ -120,9 +120,10 @@ def install_plugins(work, ib, apk, output, force_sdk, *, standalone=False):
     openlist = PLUGINS['openlist']
     if not standalone:
         fw.prepare(sys.modules[__name__],work)
+        os.environ['NATIVE_NETDATA']='1' if RELEASE.get('netdata_native') else '0'
         os.environ['PUBLISHER_LUCKY']='1' if signed else '0'
         sdk_groups.add('lucky')
-    if standalone and 'openlist' not in force_sdk:
+    if standalone and 'openlist' not in force_sdk and 'release_bundle' in openlist:
         url, digest = openlist['release_bundle']
         bundle = download(url, incoming / 'openlist-release.tar.gz', digest)
         with tempfile.TemporaryDirectory(dir=work) as staging:
@@ -171,7 +172,7 @@ def install_plugins(work, ib, apk, output, force_sdk, *, standalone=False):
             download(url, incoming / Path(url).name, digest)
         run('bash', HERE / 'sdk-build.sh', sdk, incoming, work / 'sdk-apks',
             keys / 'local-private-key.pem', lucky['binary'][0], *sorted(sdk_groups))
-        if not standalone:
+        if not standalone and not RELEASE.get('netdata_native'):
             fail_unless(len(list((work/'sdk-apks').glob('netdata-1.38.1-r4.apk')))==1,'Netdata SDK output')
         sdk_keys = work / 'sdk-keys'
         sdk_keys.mkdir(exist_ok=True)
@@ -203,6 +204,8 @@ def install_plugins(work, ib, apk, output, force_sdk, *, standalone=False):
         fw.assemble(sys.modules[__name__],work,ib,apk,output,signed)
         installed={p['name']:p['version'] for p in signed}
     (output / 'plugins.json').write_text(json.dumps(signed, indent=2) + '\n')
+    if not standalone and RELEASE.get('netdata_native'):
+        installed['netdata']=RELEASE['netdata_native']
     return installed
 
 
