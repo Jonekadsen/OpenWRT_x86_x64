@@ -36,9 +36,9 @@ Official upstream audit 每周六北京时间 04:21 在默认分支检测，手�
 
 ## 真实测试记录
 
-[Actions 52458189353](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/52458189353) 在提交 c462b7b49680dd09b6ad7d472c9001ea718da522 运行。后续提交只整理记录及工作流，取消历史归档复验入口，KVM 只接收同次运行产物，并自动输出 ASU 预检。
+[Actions 52459843084](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/52459843084) 在提交 41586d3428acc13c23aef416fe1e6680f3db4272 运行。保留上游文案与翻译，KVM 只接收同次运行产物，并自动输出 ASU 预检。
 
-- [12 个候选 APK](versions.json) 归档 SHA256 为 4ab370468834e6cdc8e747414091e642d7e23c1d997d470781e6661af3f89da0。另有 luci-app-upstream 1.0.0-r1 随 KVM 证据归档，后者的 SHA256 为 3bda3148bf73a1f02feb9820ed7ce0c63b0189b91ca78e794a5be4c7f49594b3。均为测试用途。
+- [12 个候选 APK](versions.json) 归档 SHA256 为 3c320a11f3a1938a5ca12d775315acb11dec26acaa47a47dde7c1bf1054dd8d1。另有 luci-app-upstream 1.0.0-r1 随 KVM 证据归档，后者的 SHA256 为 57268bc46c2061f201ac8f8ccb44f0b4dbbd5b73980f3db3244d12cd72722a5c。均为测试用途。
 - [KVM 记录](guest.json) 使用公开 4.3 基线的临时副本。原有 Lucky 核心已经匹配，检查前后摘要不变。OpenList 保留合成 SQLite 数据库及测试用户和两条存储记录。旧 OpenClash 卸载可能改变 include，先确认无其他防火墙差异后恢复测试机基线，再检查摘要。保留原核心，独立执行 Alpha 探测。关机未见 METASYNC 段错误。
 - [安装前](install.png) · [回滚入口](rollback.png) · [迁移后](updated.png) · [增强界面](luci.png)。浏览器实际点击安装、确认和回滚，旧包由官方签名索引校验。独立测试篡改套件后安装被拒绝。未覆盖所有操作中断，未使用生产数据。
 - 备份检查涵盖 sysupgrade -l 和停止 OpenList、Lucky 后执行 sysupgrade -b，提取到独立目录后验证配置、合成 Lucky 文件及 SQLite 完整性。未将整套系统刷入另一镜像，未确认真实数据库跨版本迁移或恢复后自动重装。
