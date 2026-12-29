@@ -1,4 +1,6 @@
 {
- "adguardhome": ["https://codeload.github.com/MinimaxFlora/luci-app-adguardhome/tar.gz/7e76c415d49c193eeef04fc0ae4a8d683e0486e4","14f770af4984ce6d19d97a1e2ffe960899ac5dd9d14c434f0d73c3c0030695f2"],
- "openclash": ["https://codeload.github.com/vernesong/OpenClash/tar.gz/8a15c63cb58075eaba5b304c73b0e6309f25ca09","aa3343f4f9a9a530dc286f5accc6d64476c6bb7de7b441c15c2a3c3ef1bfb91a"]
+  "adguardhome": [
+    "https://codeload.github.com/MinimaxFlora/luci-app-adguardhome/tar.gz/7e76c415d49c193eeef04fc0ae4a8d683e0486e4",
+    "14f770af4984ce6d19d97a1e2ffe960899ac5dd9d14c434f0d73c3c0030695f2"
+  ]
 }

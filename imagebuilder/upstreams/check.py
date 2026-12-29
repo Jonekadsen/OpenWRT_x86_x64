@@ -16,10 +16,11 @@ config.write_text(''.join(str(i)+'\n' for i in indexes))
 root=w/'sandbox'
 root.mkdir()
 packages=sorted((w/'packages').glob('*.apk'))
-assert len(packages)==13
+shutil.copy(w/'packages/lucky.pem',keys)
+assert len(packages)==12
 b.run(apk,'--keys-dir',keys,'verify',*packages)
 def add(*args):
     b.run(apk,'--root',root,'--arch','x86_64','--keys-dir',keys,'--repositories-file',config,
           '--no-network','add','--usermode','--no-scripts',*args)
 add('--initdb')
-add('--simulate',*packages,'luci-app-netdata','kernel='+b.RELEASE['kernel'])
+add('--simulate',*packages,'kernel='+b.RELEASE['kernel'])

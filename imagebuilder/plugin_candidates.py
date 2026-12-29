@@ -28,7 +28,7 @@ def openlist(report, lock, fetch):
     name = 'SNAPSHOT-x86_64.tar.gz'
     digest = dict(bundle['assets']).get(name)
     fail_unless(digest and re.fullmatch('sha256:[a-f0-9]{64}',digest),'No release asset digest')
-    repo = 'OpenListTeam/luci-app-openlist'
+    repo = 'OpenListTeam/OpenList-OpenWRT'
     sha = report[repo]['head']
     recipe = fetch(f'https://raw.githubusercontent.com/{repo}/{sha}/openlist/Makefile')
     fail_unless(f'PKG_VERSION:={latest[1:]}' in recipe.splitlines() and

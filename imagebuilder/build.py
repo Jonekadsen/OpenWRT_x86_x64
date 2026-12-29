@@ -83,7 +83,7 @@ def add_apk(apk, keys, source, name, minimum, directory, provenance):
             'metadata': info.rstrip()}
 
 
-def install_plugins(work, ib, apk, output, force_sdk):
+def install_plugins(work, ib, apk, output, force_sdk, *, standalone=False):
     keys = ib / 'keys'
     incoming = work / 'downloads'
     signed = []
@@ -165,7 +165,8 @@ def install_plugins(work, ib, apk, output, force_sdk):
             download(url, incoming / Path(url).name, digest)
         run('bash', HERE / 'sdk-build.sh', sdk, incoming, work / 'sdk-apks',
             keys / 'local-private-key.pem', lucky['binary'][0], *sorted(sdk_groups))
-        fail_unless(len(list((work/'sdk-apks').glob('netdata-1.38.1-r4.apk')))==1,'Netdata SDK output')
+        if not standalone:
+            fail_unless(len(list((work/'sdk-apks').glob('netdata-1.38.1-r4.apk')))==1,'Netdata SDK output')
         sdk_keys = work / 'sdk-keys'
         sdk_keys.mkdir(exist_ok=True)
         sdk_public = sdk_keys / 'migration-sdk.pem'
@@ -187,6 +188,8 @@ def install_plugins(work, ib, apk, output, force_sdk):
                                   f'SDK {RELEASE["version"]}, {PLUGINS[group]["source"][0]}'))
     installed = {package['name']: package['version'] for package in signed}
     needed = {name for plugin in PLUGINS.values() for name in plugin['minimum']}
+    if standalone:
+        needed.discard('lucky')  # checked independently against publisher signature and ELF digest
     fail_unless(needed <= installed.keys(), f'Missing plugin packages: {sorted(needed - installed.keys())}')
     (output / 'plugins.json').write_text(json.dumps(signed, indent=2) + '\n')
     return installed

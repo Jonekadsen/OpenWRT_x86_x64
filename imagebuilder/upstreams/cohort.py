@@ -7,11 +7,11 @@ def groups(names):
 
 def make(b,apk,work,stage,actual):
     for key,members in groups(list(actual)):
-        name='pve-set-'+key
+        name='upstream-set-'+key
         # This is a packaging revision of the suite, independent of component versions.
         version={'openlist':'4.2.10-r1','lucky':'3.10.0-r1','adguardhome':'1.1.3-r1'}[key]
         fs=work/('suite-'+key)
-        doc=fs/'usr/share/pve-feed'
+        doc=fs/'usr/share/upstream-feed'
         doc.mkdir(parents=True)
         deps=' '.join(n+'='+actual[n] for n in members)
         (doc/(key+'.txt')).write_text(deps+'\n')

@@ -1,13 +1,12 @@
 {
   "openclash": {
     "minimum": {
-      "luci-app-openclash": "0.48.025"
+      "luci-app-openclash": "0.48.027"
     },
     "github_repo": "vernesong/OpenClash",
-    "reviewed_release": "v0.48.002",
     "source": [
-      "https://codeload.github.com/vernesong/OpenClash/tar.gz/e3efce5989abe27bdcdeb1bf6869270b53837266",
-      "8e2e53573ab9d4200218b85542746382a4855d9fdb7e2161802b6c7bd11e9ce9"
+      "https://codeload.github.com/vernesong/OpenClash/tar.gz/8a15c63cb58075eaba5b304c73b0e6309f25ca09",
+      "aa3343f4f9a9a530dc286f5accc6d64476c6bb7de7b441c15c2a3c3ef1bfb91a"
     ],
     "developer": {
       "version": "alpha-gaf0c8cd",
@@ -65,7 +64,7 @@
       "36e6ea11f023041329e7afb944c05a8b739fd4962b9b28a203657c80eebf106f"
     ],
     "source": [
-      "https://codeload.github.com/OpenListTeam/luci-app-openlist/tar.gz/6b69a85fcc2ce0814eec8044d1c32ad5d181b87e",
+      "https://codeload.github.com/OpenListTeam/OpenList-OpenWRT/tar.gz/6b69a85fcc2ce0814eec8044d1c32ad5d181b87e",
       "49b6e4eeb79d050df6b3415a8d6c115c4dfac53920f169e0f55830d2421ca49e"
     ]
   }

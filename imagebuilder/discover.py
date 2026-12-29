@@ -25,8 +25,8 @@ def fetch(url):
 
 
 def plugins():
-    for repo in ['vernesong/OpenClash','gdy666/luci-app-lucky','OpenListTeam/OpenList',
-                 'OpenListTeam/OpenList-OpenWRT','OpenListTeam/luci-app-openlist','MetaCubeX/mihomo']:
+    for repo in ['OpenListTeam/OpenList',
+                 'OpenListTeam/OpenList-OpenWRT']:
         try:
             api = 'https://api.github.com/repos/' + repo
             releases = json.loads(fetch(api + '/releases?per_page=30'))
@@ -40,6 +40,7 @@ def plugins():
                         if a['name'].endswith('.apk') or 'x86_64' in a['name'] or 'linux-amd64-compatible-' in a['name']]}
         except Exception as error:
             errors.append(str(error))
+    report['gdy666/luci-app-lucky']={'head':json.loads(fetch('https://api.github.com/repos/gdy666/luci-app-lucky/commits?per_page=1'))[0]['sha']}
     site = fetch('https://release.66666.host/')
     versions = re.findall(r'href="[.]/(v[0-9]+[.][0-9]+[.][0-9]+[A-Za-z0-9.-]*)/"', site)
     fail_unless(versions, 'Lucky release listing changed')

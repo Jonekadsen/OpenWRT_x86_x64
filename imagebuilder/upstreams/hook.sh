@@ -2,11 +2,11 @@
 ./scripts/feeds install -p packages adguardhome
 mkdir "$incoming/agh"
 tar -xzf "$incoming/agh.tgz" -C "$incoming/agh" --strip-components=1
-python3 "$PVE_CODE/adapt.py" "$incoming/agh" package/migration/luci-app-adguardhome
+python3 "$UPSTREAM_CODE/adapt.py" "$incoming/agh" package/migration/luci-app-adguardhome
 node --check package/migration/luci-app-adguardhome/htdocs/luci-static/resources/view/AdGuardHome/base.js
 selected+=(luci-app-adguardhome luci-i18n-adguardhome-zh-cn)
 recipes+=(luci-app-adguardhome)
-sed -i 's|$(FAKEROOT) $(STAGING_DIR_HOST)/bin/apk mkpkg|$(FAKEROOT) python3 $(PVE_CODE)/pack.py $(STAGING_DIR_HOST)/bin/apk mkpkg|' include/package-pack.mk
+sed -i 's|$(FAKEROOT) $(STAGING_DIR_HOST)/bin/apk mkpkg|$(FAKEROOT) python3 $(UPSTREAM_CODE)/pack.py $(STAGING_DIR_HOST)/bin/apk mkpkg|' include/package-pack.mk
 grep -Fq 'pack.py' include/package-pack.mk
 # No packaged replacement for a user's separately provisioned core.
 oc=package/migration/luci-app-openclash/root
