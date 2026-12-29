@@ -52,3 +52,53 @@ jobs:
             ${{ runner.temp }}/candidate/packages/
             ${{ runner.temp }}/candidate/reports/
           retention-days: 14
+  guest:
+    needs: [discover, sdk]
+    if: >-
+      !cancelled() && needs.discover.result == 'success' &&
+      (needs.sdk.result == 'success' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[guest]')))
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: 选择同次构建或测试分支指定的 SDK 归档
+        id: source
+        env:
+          BUILT: ${{ needs.sdk.result }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$GITHUB_RUN_ID
+          if [[ $BUILT != success ]]; then
+            id=52455657357
+            gh run watch "$id" --exit-status --interval 45
+          fi
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: isolated-test-only
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.source.outputs.id }}
+          path: candidate
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: detection
+          path: candidate/detection
+      - name: 在只读基线的临时副本中测试
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-pexpect python3-venv qemu-system-x86 ovmf qemu-utils zstd
+          sudo usermod -aG kvm "$USER"
+          python3 -m venv "$RUNNER_TEMP/web" --system-site-packages
+          "$RUNNER_TEMP/web/bin/pip" install playwright==1.52.0
+          sg kvm -c '"$RUNNER_TEMP/web/bin/python" -Bu imagebuilder/upstreams/guest.py candidate'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: guest-evidence
+          path: candidate/reports/
+          retention-days: 14
