@@ -68,7 +68,7 @@ def restore(repo):
     return tag
 
 
-def discover(repo):
+def discover(repo, *, rehearsal=False):
     previous = restore(repo)
     out = Path(os.environ['OUTPUT'])
     os.environ.pop('REVIEW_NEXT_RELEASE',None)
@@ -107,7 +107,7 @@ def discover(repo):
         summary('OpenClash Dev '+observed['openclash-dev']['version']+' '+observed['openclash-dev']['sha'][:10]+
                 '，Mihomo '+observed['openclash-developer']['version'])
     summary('更新项目 ' + ', '.join(changes) if changes else '未检测到更新，跳过构建和发布。')
-    if changes and os.getenv('MODE') != 'verify' and previous == datetime.now(timezone.utc).strftime('%Y年%m月%d日'):
+    if changes and not rehearsal and previous == datetime.now(timezone.utc).strftime('%Y年%m月%d日'):
         summary('今日 UTC 日期标签已发布，保留原镜像，更新留到下次检查。')
         changes = []
     with open(os.environ['GITHUB_OUTPUT'], 'a') as stream:
@@ -296,7 +296,7 @@ def publish(repo, *, validate_only=False):
 if __name__ == '__main__':
     repo = os.environ['GITHUB_REPOSITORY']
     if sys.argv[1] == 'weekly':
-        discover(repo)
+        discover(repo,rehearsal=os.getenv('MODE')=='verify')
     elif sys.argv[1]=='validate':
         publish(repo,validate_only=True)
     else:

@@ -11,7 +11,7 @@ import weekly
 class WeeklyTests(unittest.TestCase):
     def test_no_update_and_combined_update(self):
         today = weekly.datetime.now(weekly.timezone.utc).strftime('%Y年%m月%d日')
-        for change, prior in ((False, 'old'), (True, 'old'), (True, today)):
+        for change, prior, rehearsal in ((False,'old',False),(True,'old',False),(True,today,False),(True,today,True),(False,today,True)):
             with self.subTest(change=change), tempfile.TemporaryDirectory() as tmp:
                 out = Path(tmp)
                 def detect(cmd, check):
@@ -28,8 +28,8 @@ class WeeklyTests(unittest.TestCase):
                 with patch.dict(os.environ, OUTPUT=tmp, GITHUB_OUTPUT=str(out/'result'),
                                 GITHUB_STEP_SUMMARY=str(out/'summary')), \
                         patch.object(weekly, 'restore', return_value=prior), patch.object(weekly.subprocess, 'run', detect):
-                    weekly.discover('owner/repo')
-                self.assertEqual((out/'result').read_text().strip(), 'changed=yes' if change and prior != today else 'changed=no')
+                    weekly.discover('owner/repo',rehearsal=rehearsal)
+                self.assertEqual((out/'result').read_text().strip(), 'changed=yes' if change and (prior != today or rehearsal) else 'changed=no')
                 for lock in weekly.LOCKS[:2]:
                     self.assertEqual('test' in weekly.read(out/lock), change)
 
