@@ -1,0 +1,79 @@
+#!/bin/sh
+set -eu
+umask 077
+state=/tmp/upstream-status
+# Only metadata is fetched. Nothing downloaded here can be executed or installed.
+if [ "$1" = refresh ]; then
+    cd "$state"
+    get() { curl -fsSL --proto '=https' --proto-redir '=https' --max-time 12 --max-filesize 2097152 "$1"; }
+    release() { get "https://api.github.com/repos/$1/releases/latest" | jsonfilter -e '@.tag_name'; }
+    publish() {
+        grep -Eq '^(v?[0-9]+[.][0-9]+[.][0-9]+(beta[0-9]*)?|alpha-g[0-9a-f]+)$' "$1.new" || return 1
+        mv "$1.new" "$1"
+    }
+    rc=0
+    release OpenListTeam/OpenList >openlist.new && publish openlist || rc=1
+    release OpenListTeam/OpenList-OpenWRT >bundle.new && publish bundle || rc=1
+    release MinimaxFlora/luci-app-adguardhome >agh.new && publish agh || rc=1
+    get https://raw.githubusercontent.com/vernesong/OpenClash/dev/luci-app-openclash/Makefile | sed -n 's/^PKG_VERSION:=//p' >openclash.new
+    publish openclash || rc=1
+    get https://raw.githubusercontent.com/vernesong/OpenClash/core/dev/core_version | head -1 >alpha.new
+    publish alpha || rc=1
+    get https://release.66666.host/ | sed -nE 's|.*href="[.]/v([0-9]+[.][0-9]+[.][0-9]+(beta[0-9]*)?)/".*|\1|p' | sort -t. -k1,1n -k2,2n -k3,3n | tail -1 >lucky.new
+    publish lucky || rc=1
+    exit "$rc"
+fi
+# Only a separately provisioned, root-owned local review can authorize a
+# transition. These are fixed paths, never parameters supplied by the browser.
+cd /etc/upstream-approved
+state=/etc/upstream-approved
+[ "$(stat -c %u:%a .)" = 0:700 ]
+[ ! -e "$state/interrupted" ]
+[ "$(cat plan)" = 'adguardhome-ui-1.1.3-r1' ]
+sha256sum -c SHA256SUMS
+old=luci-app-adguardhome-26.298.29275~c84adb9.apk
+app=upstream-luci-app-adguardhome-1.1.3-r1.apk
+lang=upstream-luci-i18n-adguardhome-zh-cn-1.1.3-r1.apk
+suite=upstream-set-adguardhome-1.1.3-r1.apk
+for f in "$old" "$app" "$lang" "$suite"; do
+    grep -Fqx "$(sha256sum "$f")" SHA256SUMS
+    apk verify "$f"
+done
+! pidof AdGuardHome >/dev/null || exit 1
+apk info -e adguardhome
+: >"$state/empty"
+localapk() { apk --no-network --repositories-file "$state/empty" "$@"; }
+guard() { sha256sum /etc/config/adguardhome /etc/config/firewall /etc/config/dhcp /etc/config/openclash; }
+guard >"$state/guard"
+cp -p /etc/apk/world "$state/world"
+restore() {
+    localapk add "./$old" && localapk add luci-app-adguardhome &&
+    apk info -e luci-app-adguardhome && ! apk info -e upstream-set-adguardhome
+}
+case "$1" in
+ install)
+    apk info -e 'luci-app-adguardhome=26.298.29275~c84adb9'
+    touch "$state/interrupted"
+    localapk add adguardhome
+    localapk del luci-app-adguardhome
+    if localapk add "./$app" "./$lang" "./$suite" &&
+       localapk add upstream-luci-app-adguardhome upstream-luci-i18n-adguardhome-zh-cn upstream-set-adguardhome &&
+       localapk del upstream-luci-app-adguardhome upstream-luci-i18n-adguardhome-zh-cn &&
+       grep -qx upstream-set-adguardhome /etc/apk/world &&
+       sha256sum -c "$state/guard"; then :
+    else
+       if ! apk info -e upstream-set-adguardhome && restore && sha256sum -c "$state/guard"; then
+           rm "$state/interrupted"
+       fi
+       exit 1
+    fi;;
+ rollback)
+    apk info -e upstream-set-adguardhome
+    touch "$state/interrupted"
+    localapk del upstream-set-adguardhome
+    restore || exit 1;;
+ *) exit 1;;
+esac
+sha256sum -c "$state/guard"
+rm "$state/interrupted"
+rm -f /tmp/luci-indexcache*

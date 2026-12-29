@@ -10,7 +10,7 @@ on:
     - cron: '21 20 * * 5'
   push:
     branches: [maintenance/official-upstreams]
-    paths: ['imagebuilder/upstreams/**', 'imagebuilder/core_history.py', '.github/workflows/official-upstreams.yml']
+    paths: ['imagebuilder/upstreams/**', 'imagebuilder/core_history.py', 'imagebuilder/discover.py', '.github/workflows/official-upstreams.yml']
 permissions:
   contents: read
 jobs:

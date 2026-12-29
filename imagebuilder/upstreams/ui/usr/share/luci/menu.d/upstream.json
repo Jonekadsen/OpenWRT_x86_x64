@@ -1,0 +1,1 @@
+{"admin/system/upstream":{"title":"官方更新","order":49,"action":{"type":"view","path":"upstream"},"depends":{"acl":["luci-app-upstream"]}}}

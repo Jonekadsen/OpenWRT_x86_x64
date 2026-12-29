@@ -1,0 +1,51 @@
+#!/bin/sh
+umask 077
+case "$1" in
+ list) echo '{"status":{},"refresh":{},"install":{},"rollback":{}}'; exit;;
+ call) read -r input || :;;
+ *) exit 1;;
+esac
+. /usr/share/libubox/jshn.sh
+home=/etc/upstream-approved
+state=/tmp/upstream-status
+mkdir -p "$state"
+json_init
+case "$2" in
+ status)
+    apk list --installed >"$state/installed.$$" || exit 1
+    while read -r name rest; do
+        case "$name" in
+          *openlist-[0-9]*|*lucky-[0-9]*|*openclash-[0-9]*|*adguardhome-[0-9]*|netdata-[0-9]*|*zh-cn-[0-9]*)
+            pkg=$(echo "$name" | sed -E 's/-[0-9][^-]*(-r[0-9]+)?$//')
+            json_add_string "$pkg" "${name#"$pkg"-}";;
+        esac
+    done <"$state/installed.$$"
+    rm "$state/installed.$$"
+    for key in openlist bundle lucky openclash alpha agh netdata adguardhome; do
+        file="$state/$key"
+        [ -s "$file" ] || file="/usr/share/upstream/$key"
+        [ ! -s "$file" ] || json_add_string "latest_$key" "$(head -c 96 "$file")"
+    done
+    for svc in openlist lucky AdGuardHome netdata; do
+        if pidof "$svc" >/dev/null; then json_add_string "service_$svc" "运行中"; fi
+    done
+    if [ -x /etc/openclash/core/clash_meta ]; then
+        json_add_string core "$(timeout 2 /etc/openclash/core/clash_meta -v 2>/dev/null | head -1 | cut -c1-110)"
+    fi
+    [ ! -e "$home/SHA256SUMS" ] || json_add_boolean approved 1
+    [ ! -e "$state/log" ] || json_add_string log "$(tail -8 "$state/log")"
+    ;;
+ refresh|install|rollback)
+    if mkdir "$state/busy" 2>/dev/null; then
+        (
+          trap 'rmdir "$state/busy"' EXIT
+          if /usr/libexec/upstream-transaction "$2"; then result=成功; else result=失败; fi
+          echo "$(date '+%F %T') $2 $result" >>"$state/log"
+        ) </dev/null >"$state/detail" 2>&1 &
+        json_add_string result "已提交，请稍后刷新记录"
+    else
+        json_add_string result "已有操作进行中"
+    fi;;
+ *) exit 1;;
+esac
+json_dump
