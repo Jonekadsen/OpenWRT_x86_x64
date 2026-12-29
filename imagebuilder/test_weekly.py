@@ -149,6 +149,8 @@ class WeeklyTests(unittest.TestCase):
                     dict(name=p.name,digest='sha256:'+weekly.digest(p)) for p in uploaded]))
             with patch.object(weekly,'gh',api), patch.object(weekly,'validate_inventory'), \
                     patch.object(weekly,'tag_inputs'), patch.object(weekly,'summary'):
+                weekly.publish('owner/repo',validate_only=True)
+                self.assertEqual(uploaded,[])
                 weekly.publish('owner/repo')
             self.assertEqual(uploaded, images)
             (folder/'SHA256SUMS').unlink()

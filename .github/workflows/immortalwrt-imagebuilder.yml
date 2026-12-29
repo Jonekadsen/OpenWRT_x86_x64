@@ -8,7 +8,7 @@ on:
       check:
         type: choice
         description: daily 每日检查并按需发布，audit 只检查，build 只构建
-        options: [build, daily, audit, weekly, plugins, release]
+        options: [build, daily, audit, verify, weekly, plugins, release]
         default: build
       publish_verified:
         description: 仅 main 的全新 build，须同时勾选原版升级和重启矩阵，验收后发布
@@ -41,7 +41,7 @@ concurrency:
 
 jobs:
   discover:
-    if: github.event_name == 'schedule' || contains(fromJSON('["daily","audit","weekly","plugins","release"]'), inputs.check)
+    if: github.event_name == 'schedule' || contains(fromJSON('["daily","audit","verify","weekly","plugins","release"]'), inputs.check)
     runs-on: ubuntu-24.04
     outputs:
       changed: ${{ steps.detect.outputs.changed }}
@@ -63,7 +63,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [[ "$MODE" == daily || "$MODE" == weekly || "$MODE" == audit ]]; then
+          if [[ "$MODE" == daily || "$MODE" == weekly || "$MODE" == audit || "$MODE" == verify ]]; then
             python3 imagebuilder/weekly.py weekly
             python3 imagebuilder/upstreams/watch.py reports/upstream.json
           else
@@ -294,6 +294,13 @@ jobs:
         working-directory: firmware-output
         run: sha256sum -- * > SHA256SUMS.tmp && mv SHA256SUMS.tmp SHA256SUMS
 
+      - name: 从镜像及完整报告预检正式发布条件
+        if: success() && needs.discover.outputs.changed == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd firmware-output && sha256sum --quiet -c SHA256SUMS)
+          python3 imagebuilder/weekly.py validate
       - name: Upload firmware and migration report
         if: always() && (steps.firmware.outcome == 'success' || steps.replay.outcome == 'success')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -322,7 +329,7 @@ jobs:
       commit: ${{ steps.ship.outputs.verified_commit }}
     needs: [discover, build]
     if: >-
-      !cancelled() && github.ref == 'refs/heads/main' &&
+      !cancelled() && github.ref == 'refs/heads/main' && inputs.check != 'verify' &&
       needs.build.result == 'success' && (needs.discover.outputs.changed == 'yes' ||
       (inputs.publish_verified && inputs.check == 'build' && inputs.test_reference_upgrade &&
       inputs.reboot_matrix && !inputs.retest_run_id && !inputs.test_lucky_sdk))

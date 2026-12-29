@@ -107,7 +107,7 @@ def discover(repo):
         summary('OpenClash Dev '+observed['openclash-dev']['version']+' '+observed['openclash-dev']['sha'][:10]+
                 '，Mihomo '+observed['openclash-developer']['version'])
     summary('更新项目 ' + ', '.join(changes) if changes else '未检测到更新，跳过构建和发布。')
-    if changes and previous == datetime.now(timezone.utc).strftime('%Y年%m月%d日'):
+    if changes and os.getenv('MODE') != 'verify' and previous == datetime.now(timezone.utc).strftime('%Y年%m月%d日'):
         summary('今日 UTC 日期标签已发布，保留原镜像，更新留到下次检查。')
         changes = []
     with open(os.environ['GITHUB_OUTPUT'], 'a') as stream:
@@ -190,8 +190,8 @@ def lucky_policy(lock, records, static):
     return True
 
 
-def publish(repo):
-    require(os.environ['GITHUB_REF'] == 'refs/heads/main', 'Only main may publish')
+def publish(repo, *, validate_only=False):
+    require(validate_only or os.environ['GITHUB_REF'] == 'refs/heads/main', 'Only main may publish')
     folder = Path('firmware-output')
     run = os.environ['GITHUB_RUN_ID']
     info = read(folder / 'build-info.json')
@@ -265,6 +265,9 @@ def publish(repo):
     notes+=f'\nIMG.GZ SHA256 `{sha}`\n\nQCOW2 SHA256 `{digest(qcow)}`\n'
     tag = title
     # An existing date is never force-pushed or overwritten.
+    if validate_only:
+        summary('通过发布前检查，未写入标签或发布附件。')
+        return
     commit = tag_inputs(folder, tag)
     if commit == os.environ['GITHUB_SHA']:
         subprocess.run(['git','-c','credential.helper=','-c','credential.helper=!gh auth git-credential',
@@ -294,6 +297,8 @@ if __name__ == '__main__':
     repo = os.environ['GITHUB_REPOSITORY']
     if sys.argv[1] == 'weekly':
         discover(repo)
+    elif sys.argv[1]=='validate':
+        publish(repo,validate_only=True)
     else:
         require(sys.argv[1] == 'publish', 'Unknown action')
         publish(repo)
