@@ -17,8 +17,7 @@ def candidate(work):
     code.mkdir()
     os.environ.update(PUBLISHER_LUCKY="1",UPSTREAM_STAGE=str(stage),UPSTREAM_CODE=str(here))
     script=(b.HERE/'sdk-build.sh').read_text()
-    script=script[:script.index("./scripts/feeds install -p packages netdata")]+ "selected=()\n"+script[script.index("recipes=()"):]
-    script=script.replace('make package/feeds/packages/netdata/compile -j"$jobs" V=s','')
+    os.environ["NATIVE_NETDATA"]="1"
     anchor="printf '%s\\n' '# CONFIG_ALL is not set'"
     b.fail_unless(script.count(anchor)==1,'SDK hook moved')
     script=script.replace('    cp "${files[0]}" "$output/"', '    case "$name" in luci-app-adguardhome|luci-i18n-adguardhome-zh-cn) continue;; esac\n    cp "${files[0]}" "$output/"')
@@ -26,7 +25,7 @@ def candidate(work):
     shutil.copy(b.HERE/'netdata-loop.patch',code)
     b.HERE=code
     lock=json.loads((here/'source-lock.json').read_text())
-    url,digest=lock['adguardhome']
+    url,digest=b.PLUGINS.get('adguardhome',{}).get('source',lock['adguardhome'])
     b.download(url,work/'downloads/agh.tgz',digest)
     ib=work/'ib'
     name,digest=b.RELEASE['imagebuilder']

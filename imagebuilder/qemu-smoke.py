@@ -217,6 +217,11 @@ def smoke(console, results):
           f'{client} && frpc -c /tmp/client.toml >/tmp/client.log 2>&1 & '
           'for n in $(seq 1 20); do curl -fsS -m 2 http://127.0.0.1:17001/ -o /tmp/forward.html && '
           'test -s /tmp/forward.html && exit 0; sleep 1; done; cat /tmp/client.log; exit 1')
+    if RELEASE.get('netdata_native'):
+        check(console,results,'Official Netdata lifecycle',
+              '/etc/init.d/netdata start && sleep 5 && pidof netdata && /etc/init.d/netdata stop && '
+              'sleep 4 && ! pidof netdata && ! dmesg | grep -Ei "METASYNC.*segfault" && '
+              '/etc/init.d/netdata start && sleep 5 && pidof netdata')
     check(console, results, 'Guest agent and F2FS overlay',
           'for n in $(seq 1 30); do pidof qemu-ga && break; sleep 1; done; pidof qemu-ga && grep -q " /overlay f2fs " /proc/mounts && test -b /dev/vda2')
     check(console, results, 'Fresh OpenClash enabled, no profile, network intact',

@@ -21,26 +21,50 @@ def source(repo, sha):
 
 def openlist(report, lock, fetch):
     latest = report['OpenListTeam/OpenList']['stable']['tag']
-    if version(latest) <= version(lock['minimum']['openlist'].split('-')[0]):
+    from daily import tag_commit
+    repo='OpenListTeam/OpenList-OpenWRT'
+    bundle=report[repo]['stable']
+    previous=lock['minimum']['openlist'].split('-')[0]
+    if version(latest)<version(previous):
         return
-    bundle = report['OpenListTeam/OpenList-OpenWRT']['stable']
-    fail_unless(bundle['tag']==latest, 'OpenList release bundle not synchronized')
-    name = 'SNAPSHOT-x86_64.tar.gz'
-    digest = dict(bundle['assets']).get(name)
-    fail_unless(digest and re.fullmatch('sha256:[a-f0-9]{64}',digest),'No release asset digest')
-    repo = 'OpenListTeam/OpenList-OpenWRT'
-    sha = report[repo]['head']
-    recipe = fetch(f'https://raw.githubusercontent.com/{repo}/{sha}/openlist/Makefile')
-    fail_unless(f'PKG_VERSION:={latest[1:]}' in recipe.splitlines() and
+    prior_tag=lock.get('bundle_tag') or lock['release_bundle'][0].split('/')[-2]
+    if version(bundle['tag'])<version(prior_tag):
+        return
+    if bundle['tag']==prior_tag:
+        if version(latest)>version(previous):
+            report[repo]['pending']='等待官方配方匹配新版核心'
+        return
+    sha=tag_commit(repo,bundle['tag'],fetch)
+    base=f'https://raw.githubusercontent.com/{repo}/{sha}/'
+    recipe=fetch(base+'openlist/Makefile')
+    number=latest.removeprefix('v')
+    if 'PKG_VERSION:='+number not in recipe.splitlines():
+        report[repo]['pending']='等待核心和 Web 配方同步'
+        return
+    fail_unless('PKG_WEB_VERSION:='+number in recipe.splitlines() and
                 re.search(r'^PKG_HASH:=[a-f0-9]{64}$',recipe,re.M) and
-                re.search(r'^\s*HASH:=[a-f0-9]{64}$',recipe,re.M), 'Unmatched OpenList recipe')
-    lock['source'] = source(repo,sha)
-    lock['release_bundle'] = [f'https://github.com/OpenListTeam/OpenList-OpenWRT/releases/download/{latest}/{name}',digest[7:]]
-    lock['minimum']['openlist'] = latest[1:]+'-r1'
+                re.search(r'^\s*HASH:=[a-f0-9]{64}$',recipe,re.M),'Unmatched OpenList recipe')
+    ui=fetch(base+'luci-app-openlist/Makefile')
+    def apk_version(text):
+        return re.search(r'^PKG_VERSION:=(\d+\.\d+\.\d+)$',text,re.M)[1]+'-r'+re.search(r'^PKG_RELEASE:=(\d+)$',text,re.M)[1]
+    for name,text in [('openlist',recipe),('luci-app-openlist',ui)]:
+        new=apk_version(text)
+        def order(v):
+            tag,rev=v.split('-r')
+            return version(tag),int(rev)
+        fail_unless(order(new)>=order(lock['minimum'][name]),'OpenList downgrade '+name)
+        lock['minimum'][name]=new
+    lock['source']=source(repo,sha)
+    # SDK required for database, TLS and libgcc fixes. Never install unverified bundles.
+    lock.pop('release_bundle',None)
+    lock['bundle_tag']=bundle['tag']
 
 
 def lucky(report, lock, fetch):
-    tag = max(report['Lucky']['stable'], key=version)
+    from daily import lucky_channels
+    tag=lucky_channels(report['Lucky'],lock)
+    if not tag:
+        return
     installed = version(lock['minimum']['lucky'].split('-')[0])
     if version(tag) < installed or (version(tag) == installed and 'beta/' not in lock['release_url']):
         return

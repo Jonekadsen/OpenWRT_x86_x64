@@ -9,7 +9,7 @@ def make(b,apk,work,stage,actual,keyfile=None):
     for key,members in groups(list(actual)):
         name='upstream-set-'+key
         # This is a packaging revision of the suite, independent of component versions.
-        version={'openlist':'4.2.10-r1','lucky':'3.10.0-r1','adguardhome':'1.1.3-r3'}[key]
+        version=actual[{'openlist':'upstream-openlist','lucky':'lucky','adguardhome':'upstream-luci-app-adguardhome'}[key]]
         fs=work/('suite-'+key)
         doc=fs/'usr/share/upstream-feed'
         doc.mkdir(parents=True)

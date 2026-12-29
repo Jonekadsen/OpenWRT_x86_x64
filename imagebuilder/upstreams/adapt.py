@@ -1,6 +1,6 @@
 """Positive selection from MinimaxFlora: no upstream hooks, init, helpers or file RPC."""
 import json
-import shutil
+import shutil, re
 import sys
 from pathlib import Path
 
@@ -9,7 +9,7 @@ def adapt(src, dst):
     mk = (src/'Makefile').read_text()
     assert 'PKG_RELEASE:=1' in mk
     mk = mk.replace('PKG_RELEASE:=1','PKG_RELEASE:=3')
-    assert 'PKG_VERSION:=1.1.3' in mk and 'rm -rf /etc/AdGuardHome/' in mk
+    assert re.search(r'^PKG_VERSION:=\d+\.\d+\.\d+$',mk,re.M) and 'rm -rf /etc/AdGuardHome/' in mk
     mk = mk.split('define Package/')[0].replace('+ca-bundle +curl', '+adguardhome +luci-base')
     (dst/'Makefile').write_text(mk+'include $(TOPDIR)/feeds/luci/luci.mk\n# call BuildPackage - OpenWrt buildroot signature\n')
     shutil.copytree(src/'po/zh_Hans',dst/'po/zh_Hans')

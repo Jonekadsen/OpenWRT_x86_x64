@@ -11,7 +11,7 @@ import weekly
 class WeeklyTests(unittest.TestCase):
     def test_no_update_and_combined_update(self):
         today = weekly.datetime.now(weekly.timezone.utc).strftime('%Y年%m月%d日')
-        for change, prior in ((False, 'old'), (True, 'old'), (True, today)):
+        for change, prior, rehearsal in ((False,'old',False),(True,'old',False),(True,today,False),(True,today,True),(False,today,True)):
             with self.subTest(change=change), tempfile.TemporaryDirectory() as tmp:
                 out = Path(tmp)
                 def detect(cmd, check):
@@ -28,8 +28,8 @@ class WeeklyTests(unittest.TestCase):
                 with patch.dict(os.environ, OUTPUT=tmp, GITHUB_OUTPUT=str(out/'result'),
                                 GITHUB_STEP_SUMMARY=str(out/'summary')), \
                         patch.object(weekly, 'restore', return_value=prior), patch.object(weekly.subprocess, 'run', detect):
-                    weekly.discover('owner/repo')
-                self.assertEqual((out/'result').read_text().strip(), 'changed=yes' if change and prior != today else 'changed=no')
+                    weekly.discover('owner/repo',rehearsal=rehearsal)
+                self.assertEqual((out/'result').read_text().strip(), 'changed=yes' if change and (prior != today or rehearsal) else 'changed=no')
                 for lock in weekly.LOCKS[:2]:
                     self.assertEqual('test' in weekly.read(out/lock), change)
 
@@ -122,12 +122,13 @@ class WeeklyTests(unittest.TestCase):
                 'rolling':dict(target=sha,cases={str(i):{'upgrade' if i else 'SQLite':'pass'} for i in (1,8,24,32,58,60,128,256,0)}),
                 'history':dict(target=sha,sources={'release':[42,'old']},cases={'release-new':{'restored':'pass'}}),
                 'openclash-ui':dict(image=sha,files=['status.htm'],native=True),
+                'luci-zh':dict(qcow2=disk,checks={'Chinese views':'pass'}),
                 'plugins':[],'lucky-inputs':[],
                 'plugins-lock':dict(lucky=dict(release_url='https://release.66666.host/v3.10.0/')),
                 'reboot':dict(qcow2_sha256=disk,checks={'kvm-0':{'cold':'pass','warm 1':'pass',
                     'warm 2':'pass','warm 3':'pass'},'kvm-1':{'cold':'pass'},'kvm-2':{'cold':'pass'}}),
                 'pve-static':dict(img_sha256=sha,uncovered=[],efi_bytes=512<<20,efi_free_bytes=490<<20),
-                'pve-diff':dict(added=[],missing=[],returned=[]),
+                'pve-diff':dict(added=sorted(__import__('firmware_plugins').EXTRAS),missing=[],returned=[]),
                 'migration-diff':dict(missing_required=[],unexpected_explicit_removals=[],downgraded={})
             }.items():
                 if name=='rolling':
@@ -148,6 +149,8 @@ class WeeklyTests(unittest.TestCase):
                     dict(name=p.name,digest='sha256:'+weekly.digest(p)) for p in uploaded]))
             with patch.object(weekly,'gh',api), patch.object(weekly,'validate_inventory'), \
                     patch.object(weekly,'tag_inputs'), patch.object(weekly,'summary'):
+                weekly.publish('owner/repo',validate_only=True)
+                self.assertEqual(uploaded,[])
                 weekly.publish('owner/repo')
             self.assertEqual(uploaded, images)
             (folder/'SHA256SUMS').unlink()

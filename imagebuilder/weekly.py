@@ -68,9 +68,10 @@ def restore(repo):
     return tag
 
 
-def discover(repo):
+def discover(repo, *, rehearsal=False):
     previous = restore(repo)
     out = Path(os.environ['OUTPUT'])
+    os.environ.pop('REVIEW_NEXT_RELEASE',None)
     for mode in ('plugins', 'release'):
         subprocess.run([sys.executable, ROOT / 'discover.py', mode], check=True)
     changes = []
@@ -83,6 +84,13 @@ def discover(repo):
         if path != out / name:
             shutil.copyfile(path, out / name)
     validate_inventory(out)
+    if (out/'release-update.json').exists():
+        report=read(out/'release-update.json')
+        if not report.get('installed_updates') and 'plugins-lock.json' not in changes:
+            changes=[]
+        summary('已选系统包更新 '+json.dumps(report.get('installed_updates',{}),ensure_ascii=False))
+        if report.get('review_release'):
+            summary('新版发行版待独立审核 '+report['review_release'])
     # Firmware releases may carry older lock schemas. Refuse other channels.
     oc=read(out/'plugins-lock.json')['openclash']
     require(re.fullmatch(r'alpha-g[0-9a-f]+',oc['developer']['version'])
@@ -90,8 +98,16 @@ def discover(repo):
                              oc['developer']['archive'][0]),'Expected amd64-v3 Alpha')
     require(re.fullmatch(r'https://codeload[.]github[.]com/vernesong/OpenClash/tar[.]gz/[0-9a-f]{40}',oc['source'][0]),
             'Unexpected OpenClash source')
+    if (out/'plugins-update.json').exists():
+        observed=read(out/'plugins-update.json')
+        for k in ('OpenListTeam/OpenList','OpenListTeam/OpenList-OpenWRT','MinimaxFlora/luci-app-adguardhome'):
+            summary(k+' '+observed[k]['stable']['tag']+' '+observed[k].get('pending',''))
+        lucky=observed['Lucky']
+        summary(f"Lucky Beta {lucky.get('beta')} / 正式 {lucky.get('stable')} "+lucky.get('beta_policy',''))
+        summary('OpenClash Dev '+observed['openclash-dev']['version']+' '+observed['openclash-dev']['sha'][:10]+
+                '，Mihomo '+observed['openclash-developer']['version'])
     summary('更新项目 ' + ', '.join(changes) if changes else '未检测到更新，跳过构建和发布。')
-    if changes and previous == datetime.now(timezone.utc).strftime('%Y年%m月%d日'):
+    if changes and not rehearsal and previous == datetime.now(timezone.utc).strftime('%Y年%m月%d日'):
         summary('今日 UTC 日期标签已发布，保留原镜像，更新留到下次检查。')
         changes = []
     with open(os.environ['GITHUB_OUTPUT'], 'a') as stream:
@@ -174,8 +190,8 @@ def lucky_policy(lock, records, static):
     return True
 
 
-def publish(repo):
-    require(os.environ['GITHUB_REF'] == 'refs/heads/main', 'Only main may publish')
+def publish(repo, *, validate_only=False):
+    require(validate_only or os.environ['GITHUB_REF'] == 'refs/heads/main', 'Only main may publish')
     folder = Path('firmware-output')
     run = os.environ['GITHUB_RUN_ID']
     info = read(folder / 'build-info.json')
@@ -207,12 +223,22 @@ def publish(repo):
     for key in ('missing_required','unexpected_explicit_removals','downgraded'):
         require(not delta[key], 'Review required: ' + key)
     static = read(folder / 'pve-static.json')
+    zh=read(folder/'luci-zh.json')
+    require(zh['qcow2']==trace['images']['qemu_image'] and zh['checks'].get('Chinese views')=='pass'
+                and set(zh['checks'].values())=={'pass'},'Missing Chinese view evidence')
     require(static['img_sha256'] == sha and not static['uncovered'], 'PVE audit mismatch')
     review = read(folder / 'pve-diff.json')
     import firmware_plugins as fw
-    require(set(review['added']) <= fw.EXTRAS and not review['missing'] and not review['returned'], 'Review PVE package changes')
+    require(set(review['added']) == fw.EXTRAS and not review['missing'] and not review['returned'], 'Review PVE package changes')
     lucky=read(folder/'plugins-lock.json')['lucky']
-    beta=lucky_policy(lucky,read(folder/'lucky-inputs.json'),static)
+    inputs=read(folder/'lucky-inputs.json')
+    beta=lucky_policy(lucky,inputs,static)
+    if not beta and 'binary_sha256' in lucky:
+        require(static['lucky_binary']==lucky['binary_sha256'],'Lucky executable mismatch')
+        for name,(relative,sha) in lucky['apks'].items():
+            matches=[v for v in inputs if v['name']==name]
+            require(len(matches)==1 and matches[0]['sha256']==sha and
+                    matches[0]['provenance']==lucky['release_url']+relative,'Lucky stable publisher mismatch')
     validate_inventory(folder)
     qcow = folder / (image.name.removesuffix('.img.gz') + '.qcow2')
     require(qcow.name == info['qemu_image'] and digest(qcow) == trace['images']['qemu_image'],
@@ -239,6 +265,9 @@ def publish(repo):
     notes+=f'\nIMG.GZ SHA256 `{sha}`\n\nQCOW2 SHA256 `{digest(qcow)}`\n'
     tag = title
     # An existing date is never force-pushed or overwritten.
+    if validate_only:
+        summary('通过发布前检查，未写入标签或发布附件。')
+        return
     commit = tag_inputs(folder, tag)
     if commit == os.environ['GITHUB_SHA']:
         subprocess.run(['git','-c','credential.helper=','-c','credential.helper=!gh auth git-credential',
@@ -267,7 +296,9 @@ def publish(repo):
 if __name__ == '__main__':
     repo = os.environ['GITHUB_REPOSITORY']
     if sys.argv[1] == 'weekly':
-        discover(repo)
+        discover(repo,rehearsal=os.getenv('MODE')=='verify')
+    elif sys.argv[1]=='validate':
+        publish(repo,validate_only=True)
     else:
         require(sys.argv[1] == 'publish', 'Unknown action')
         publish(repo)
