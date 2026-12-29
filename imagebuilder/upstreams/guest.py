@@ -41,7 +41,10 @@ for row in report['rows']:
 b.run(apk,'mkpkg','--sign-key',work/'ui.key','-I','name:luci-app-upstream','-I','arch:noarch',
       '-I','version:1.0.0-r1','-I','depends:luci-base rpcd curl jsonfilter','-F',ui,'-o',out/'luci-app-upstream-1.0.0-r1.apk')
 shutil.copy(work/'ui.pem',out)
+url,digest=b.PLUGINS['openclash']['developer']['archive']
+alpha=b.download(url,work/'alpha.tgz',digest)
 with tarfile.open(payload,'w') as t:
+    t.add(alpha,arcname='alpha.tgz')
     t.add(pkg,arcname='packages')
     t.add(index,arcname='packages.adb')
     t.add(work/old,arcname=old)
@@ -51,7 +54,7 @@ with tarfile.open(payload,'w') as t:
 def browser(stage):
     with sync_playwright() as pw:
         chrome=pw.chromium.launch(executable_path=shutil.which('google-chrome'),headless=True)
-        page=chrome.new_page()
+        page=chrome.new_page(locale='zh-CN',viewport={'width':1510,'height':1020})
         page.set_default_timeout(45000)
         errors=[]
         page.on('pageerror',lambda exc: errors.append(str(exc)))
@@ -69,7 +72,7 @@ def browser(stage):
                 page.get_by_text('已提交',exact=False).first.wait_for()
             if stage=='updated':
                 page.goto(url+'services/adguardhome')
-                page.get_by_text('NOT RUNNING',exact=False).first.wait_for()
+                page.get_by_text('未运行',exact=False).first.wait_for()
             if errors: raise ValueError(errors)
         finally:
             page.screenshot(path=str(out/'luci.png'))
@@ -82,6 +85,7 @@ def exercise(c,r):
         if r[label]!='pass': raise ValueError(label)
     check('ready','for n in $(seq 1 50); do pidof dnsmasq && pidof uhttpd && pidof lucky && exit 0; sleep 1; done; exit 1')
     check('payload','tar xf /dev/vdb -C /tmp && cd /tmp/packages && sha256sum -c SHA256SUMS && cp test.pem /etc/apk/keys/standalone.pem && cp lucky.pem /etc/apk/keys/official-lucky.pem && cp /tmp/ui.pem /etc/apk/keys/ && touch /tmp/only && apk --repositories-file /tmp/only add /tmp/ui.apk && apk --repositories-file /tmp/only add luci-app-upstream')
+    check('Alpha probe','mkdir /tmp/probe && tar xzf /tmp/alpha.tgz -C /tmp/probe clash && /tmp/probe/clash -v | grep -F "' + b.PLUGINS['openclash']['developer']['version']+' linux amd64"')
     check('stage','mkdir -m 700 /etc/upstream-approved && cd /etc/upstream-approved && cp /tmp/packages/*adguardhome*.apk /tmp/luci-app-adguardhome*.apk /tmp/packages.adb . && echo adguardhome-ui-1.1.3-r1 >plan && sha256sum *.apk packages.adb >SHA256SUMS')
     check('Lucky initial include', 'for i in $(seq 1 60); do test "$(uci -q get firewall.LUCKY_go.enabled)" = 1 && test -s /var/etc/LUCKY.include && exit 0; sleep 1; done; exit 1')
     check('before','! pidof AdGuardHome && sha256sum /etc/config/dhcp /etc/config/firewall /etc/config/adguardhome >/tmp/before && /etc/init.d/openlist stop && mkdir -p /etc/openlist')
@@ -90,12 +94,14 @@ def exercise(c,r):
     for i in range(0,len(data),320):
         check('chunk'+str(i),'echo '+data[i:i+320]+' >>/tmp/sql')
     check('fixture','base64 -d /tmp/sql | gzip -dc >/etc/openlist/data.db && sha256sum /etc/openlist/data.db >/tmp/db.sha')
+    check('lucky fixture','mkdir -p /etc/config/lucky.daji && echo synthetic >/etc/config/lucky.daji/upstream-sentinel && sha256sum /etc/config/lucky.daji/upstream-sentinel /etc/config/lucky >/tmp/lucky.sha')
     check('preserve user core', 'mkdir /tmp/recovery && cp -a /etc/openclash /tmp/recovery/ && cp -a /etc/config/openclash /tmp/recovery/config.uci && sha256sum /etc/openclash/core/clash_meta >/tmp/core.sha')
     check('native','apk info -e netdata=1.38.1-r4 && sha256sum /usr/bin/lucky /usr/bin/AdGuardHome >/tmp/native')
-    check('ui login',r"printf 'test-vm-only-43\ntest-vm-only-43\n' | passwd root && uci set luci.main.lang=en && uci commit luci && /etc/init.d/rpcd restart && sleep 3 && ubus call upstream status")
+    check('ui login',r"printf 'test-vm-only-43\ntest-vm-only-43\n' | passwd root && uci set luci.main.lang=zh_cn && uci commit luci && /etc/init.d/rpcd restart && sleep 3 && ubus call upstream status")
     def action(stage):
         browser(stage)
         check(stage,'for i in $(seq 1 25); do test ! -d /tmp/upstream-status/busy && break; sleep 1; done; cat /tmp/upstream-status/detail; tail -1 /tmp/upstream-status/log | grep "'+stage+' 成功"')
+    check('reject invalid package','cd /etc/upstream-approved && cp upstream-set-adguardhome-1.1.3-r1.apk /tmp/good && echo x >>upstream-set-adguardhome-1.1.3-r1.apk && ! /usr/libexec/upstream-transaction install && apk info -e luci-app-adguardhome && mv /tmp/good upstream-set-adguardhome-1.1.3-r1.apk && sha256sum -c SHA256SUMS')
     action('install')
     check('enhanced','apk info -e upstream-set-adguardhome && sha256sum -c /tmp/before && ! pidof AdGuardHome')
     action('rollback')
@@ -124,7 +130,7 @@ def exercise(c,r):
     check('services','/etc/init.d/netdata restart && /etc/init.d/lucky restart && uci set openlist.@openlist[0].enabled=1 && /etc/init.d/openlist restart')
     check('openlist','for i in $(seq 1 40); do pidof netdata && pidof lucky && wget -q -T 1 -O /dev/null http://127.0.0.1:5244/ && exit 0; sleep 1; done; exit 1')
     check('sqlite',"""test "$(sqlite3 /etc/openlist/data.db 'pragma integrity_check;select count(*) from x_users where id=81;select count(*) from x_storages where id in (81,82);')" = "$(printf 'ok\\n1\\n2')" """)
-    check('native after','sha256sum -c /tmp/native && apk --repositories-file /tmp/only add lucky && grep -qx lucky /etc/apk/world && ! grep -E "^upstream-.*[=<>]" /etc/apk/world')
+    check('native after','sha256sum -c /tmp/lucky.sha && sha256sum -c /tmp/native && apk --repositories-file /tmp/only add lucky && grep -qx lucky /etc/apk/world && ! grep -E "^upstream-.*[=<>]" /etc/apk/world')
     check('reload','rm -f /tmp/luci-indexcache*; /etc/init.d/rpcd restart && sleep 3')
     browser('updated')
     r['LuCI']='pass'
@@ -132,6 +138,8 @@ def exercise(c,r):
     # sysupgrade selects changed conffiles. Mark the synthetic configs so
     # that a factory-identical file is not mistaken for user data.
     check('backup inventory', 'for f in lucky openclash openlist adguardhome; do test -s /etc/config/$f && echo "# feed fixture" >>/etc/config/$f || exit 1; done; sysupgrade -l >/tmp/keep || exit 1; for p in /etc/openlist/data.db /etc/config/lucky /etc/config/openclash /etc/config/openlist /etc/config/adguardhome; do grep -Fxq "$p" /tmp/keep || exit 1; done')
+    check('offline backup','/etc/init.d/openlist stop && /etc/init.d/lucky stop && sleep 2 && ! pidof openlist && ! pidof lucky && sysupgrade -b /tmp/upgrade.tgz && mkdir /tmp/restore && tar xzf /tmp/upgrade.tgz -C /tmp/restore')
+    check('restored copies', '''cd /tmp/restore && cmp etc/config/lucky.daji/upstream-sentinel /etc/config/lucky.daji/upstream-sentinel && cmp etc/config/openclash /etc/config/openclash && cmp etc/config/adguardhome /etc/config/adguardhome && sqlite3 etc/openlist/data.db 'pragma integrity_check;' | grep -x ok''')
     c.sendline('poweroff')
     c.expect(q.pexpect.EOF,timeout=120)
     r['shutdown']='pass'

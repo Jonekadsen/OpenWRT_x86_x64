@@ -94,7 +94,7 @@ jobs:
       - name: 在只读基线的临时副本中测试
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3-pexpect python3-venv qemu-system-x86 ovmf qemu-utils zstd
+          sudo apt-get install -y fonts-noto-cjk python3-pexpect python3-venv qemu-system-x86 ovmf qemu-utils zstd
           sudo usermod -aG kvm "$USER"
           python3 -m venv "$RUNNER_TEMP/web" --system-site-packages
           "$RUNNER_TEMP/web/bin/pip" install playwright==1.52.0
