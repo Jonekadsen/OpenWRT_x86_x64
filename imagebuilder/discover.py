@@ -145,6 +145,15 @@ if mode == 'plugins':
         archive = download(url,Path(tmp)/'developer.tar.gz')
         fail_unless(run('git','hash-object',archive,capture=True).strip()==blob, 'Developer blob mismatch')
         digest = checksum(archive)
+        import tarfile,hashlib
+        with tarfile.open(archive,'r:gz') as tar:
+            member=tar.getmember('clash')
+            fail_unless(member.isfile() and member.size < 160*1024*1024,'Unexpected core format')
+            binary=tar.extractfile(member).read()
+        fail_unless(binary[:6]==b'\x7fELF\x02\x01' and binary[18:20]==b'\x3e\x00'
+                    and tag.encode() in binary,'Alpha ELF or version mismatch')
+        report['openclash-developer'].update(archive_sha256=digest,elf_sha256=hashlib.sha256(binary).hexdigest(),
+            arch='linux-amd64-v3',blob=blob)
     if tag == current['version']:
         fail_unless(digest == current['archive'][1], 'Same Developer version changed, review required')
     else:

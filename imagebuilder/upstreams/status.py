@@ -41,28 +41,25 @@ def render(folder, snapshot):
     for n in ('luci-app-openlist','luci-i18n-openlist-zh-cn'):
         row(n,'OpenList-OpenWRT 套件',ol['stable'],ol['url'],'SDK',pair,'随套件复核')
     lucky=source['Lucky-site']
-    for n in ('lucky','luci-app-lucky','luci-i18n-lucky-zh-cn'):
-        row(n,'Lucky 稳定套件',lucky,'https://release.66666.host/','官方签名三包优先','保留已审 Beta，核对二进制与发布者',
-            compare(apk.get('lucky'),lucky) if n!='lucky' else None)
-    oc=source['vernesong/OpenClash']
+    for tag in dict.fromkeys([lucky['beta'],lucky['stable']]):
+        if not tag:
+            continue
+        for n in ('lucky','luci-app-lucky','luci-i18n-lucky-zh-cn'):
+            row(n,'Lucky '+('首选' if tag==lucky['selected'] else '参考'),tag,
+                'https://release.66666.host/'+tag+'/','官方签名 APK 优先','核对三包、二进制和发布者',
+                compare(apk.get('lucky'),re.match(r'v[0-9.]+',tag)[0]))
     dev=source['OpenClash-dev']
-    for channel,v,url in [('stable',oc['stable'],oc['url']),('dev',dev['version'],'https://github.com/vernesong/OpenClash/commit/'+dev['commit'])]:
-        row('luci-app-openclash',channel,v,url,'SDK','验证升级脚本、卸载保护及依赖')
-    meta=source['MetaCubeX/mihomo']
-    row('mihomo','MetaCubeX stable',meta['stable'],meta['url'],'官方核心','不跨渠道','仅参考')
-    for n in ('mihomo','smart'):
-        tag=source['cores'][n]
-        row(n,'OpenClash Developer',tag,source['cores']['url'],'官方核心','核验架构和摘要，不切换核心',
-            '未采集' if not runtime.get(n) else '相同' if tag==runtime[n] else '标识不同，核对提交')
+    row('luci-app-openclash','Dev',dev['version'],'https://github.com/vernesong/OpenClash/commit/'+dev['sha'],'SDK','验证升级脚本、卸载保护及依赖')
+    alpha=source['alpha']
+    row('mihomo','Alpha amd64-v3',alpha['version'],'https://github.com/vernesong/OpenClash/commit/'+alpha['commit'],
+        '官方核心','需验证 CPU 与运行环境','相同' if alpha['version']==runtime.get('mihomo') else '核对实际提交')
     for n,path in [('adguardhome','net/adguardhome'),('netdata','admin/netdata')]:
         row(n,'ImmortalWrt 25.12.2',official[n],'https://github.com/immortalwrt/packages/tree/openwrt-25.12/'+path,
-            '官方 APK' if n=='adguardhome' else 'SDK','保留 procd 和 DNS' if n=='adguardhome' else '验证 METASYNC 补丁')
+            '原生 APK','保留 procd 和 DNS' if n=='adguardhome' else '验证 METASYNC 补丁')
     for n in ('luci-app-adguardhome','luci-i18n-adguardhome-zh-cn'):
         agh=source['MinimaxFlora/luci-app-adguardhome']
         row(n,'MinimaxFlora',agh['stable'],agh['url'],'SDK','排除核心下载、服务替换和 DNS 重定向','跨项目适配')
-    nd=source['netdata/netdata']
-    row('netdata','Netdata 上游',nd['stable'],nd['url'],'SDK','上游版本不代表发行版配方可用')
-    report=dict(baseline=state,rows=rows,recipe=source['ImmortalWrt-packages'])
+    report=dict(baseline=state,rows=rows)
     (folder/'status.json').write_text(json.dumps(report,ensure_ascii=False,indent=2))
     lines=['## 官方上游观察','历史基线，未连接设备。所有项目均未获生产安装批准。','',
            '|组件|APK|运行记录|渠道|上游版本与日志|判断|路径|待验证|','|---|---|---|---|---|---|---|---|']

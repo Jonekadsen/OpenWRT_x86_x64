@@ -24,6 +24,8 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 imagebuilder/weekly.py weekly
+      - run: python3 imagebuilder/upstreams/watch.py report/upstream.json
+      - run: python3 imagebuilder/upstreams/status.py report
       - run: python3 -B -m unittest discover -s imagebuilder
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
