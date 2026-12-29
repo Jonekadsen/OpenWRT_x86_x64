@@ -27,6 +27,23 @@ def upload(port, firmware, expected, log):
                 login.fill('test-vm-only-43')
                 login.press('Enter')
             flash = page.get_by_text('Flash image...', exact=True).first
+            if log.name in ('rolling-0-browser.txt','rolling-7-browser.txt'):
+                flash.wait_for()
+                proof = page.context.new_page()
+                proof.set_default_timeout(45000)
+                errors = []
+                proof.on('pageerror',lambda exc: errors.append(str(exc)))
+                base = f'http://127.0.0.1:{port}/cgi-bin/luci/admin/'
+                proof.goto(base+'system/upstream')
+                proof.get_by_text('检查上游',exact=True).wait_for()
+                proof.screenshot(path=str(log.with_suffix('.upstream.png')),full_page=True)
+                proof.goto(base+'services/adguardhome')
+                proof.locator('#AdGuardHome_status strong').wait_for()
+                proof.locator('input[type=checkbox]').first.wait_for(state='attached')
+                proof.screenshot(path=str(log.with_suffix('.adguardhome.png')),full_page=True)
+                proof.close()
+                if errors:
+                    raise ValueError(errors)
             flash.click()
             log.with_suffix('.stage').write_text('opened upload dialog')
             page.locator('#modal_overlay input[type=file]').set_input_files(str(firmware))

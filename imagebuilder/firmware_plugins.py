@@ -35,7 +35,8 @@ def assemble(b,work,ib,apk,output,signed):
           '-o',stage/'luci-app-upstream-1.0.0-r1.apk')
     for p in signed:
         if p['name'] in REPLACE:
-            (ib/'packages'/(p['name']+'-'+p['version']+'.apk')).unlink()
+            for path in (ib/'packages').glob(p['name']+'-[0-9]*.apk'):
+                path.unlink()
     signed[:]=[p for p in signed if p['name'] not in REPLACE]
     for path in sorted(stage.glob('*.apk')):
         m,_=b.apk_metadata(apk,keys,path)

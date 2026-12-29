@@ -19,7 +19,6 @@ def candidate(work):
     script=(b.HERE/'sdk-build.sh').read_text()
     script=script[:script.index("./scripts/feeds install -p packages netdata")]+ "selected=()\n"+script[script.index("recipes=()"):]
     script=script.replace('make package/feeds/packages/netdata/compile -j"$jobs" V=s','')
-    script=script.replace('selected+=(lucky luci-app-lucky','selected+=(luci-app-lucky').replace('recipes+=(lucky luci-app-lucky)','recipes+=(luci-app-lucky)')
     anchor="printf '%s\\n' '# CONFIG_ALL is not set'"
     b.fail_unless(script.count(anchor)==1,'SDK hook moved')
     script=script.replace('    cp "${files[0]}" "$output/"', '    case "$name" in luci-app-adguardhome|luci-i18n-adguardhome-zh-cn) continue;; esac\n    cp "${files[0]}" "$output/"')

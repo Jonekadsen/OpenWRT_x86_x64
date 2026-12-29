@@ -167,7 +167,8 @@ def smoke(console, results):
           f'apk info -e upstream-luci-app-openclash && apk info -e upstream-set-adguardhome && '
           'apk info -e upstream-set-openlist && apk info -e upstream-set-lucky && '
           'apk info -e luci-app-upstream && test -s /rom/www/luci-static/resources/view/AdGuardHome/base.js && '
-          'ubus call upstream status >/dev/null && ! apk info -e luci-app-adguardhome && sh -n /etc/init.d/openclash && {config} && '
+          'ubus call upstream status >/dev/null && ! apk info -e luci-app-adguardhome && '
+          f'sh -n /etc/init.d/openclash && {config} && '
           f'{mihomo} -v && {mihomo} -t -d /tmp/migration-clash -f /tmp/migration-clash.yaml')
     check(console, results, 'Mihomo local proxy connection',
           f'{mihomo} -d /tmp/migration-clash -f /tmp/migration-clash.yaml >/tmp/core.log 2>&1 & '

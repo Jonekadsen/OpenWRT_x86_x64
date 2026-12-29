@@ -1,4 +1,4 @@
-# Only sourced by a disposable copy of sdk-build.sh in the feed job.
+# Shared by standalone APK tests and the firmware SDK build.
 ./scripts/feeds install -p packages adguardhome
 mkdir "$incoming/agh"
 tar -xzf "$incoming/agh.tgz" -C "$incoming/agh" --strip-components=1

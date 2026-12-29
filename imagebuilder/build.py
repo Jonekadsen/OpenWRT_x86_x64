@@ -185,7 +185,8 @@ def install_plugins(work, ib, apk, output, force_sdk, *, standalone=False):
             allowed['luci-i18n-openlist-zh-cn'] = ('openlist', None)
         for package in sorted((work / 'sdk-apks').glob('*.apk')):
             name = apk_metadata(apk, keys, package)[0]['name']
-            if not standalone and 'adguardhome' in name: continue
+            if not standalone and os.environ['PUBLISHER_LUCKY']=='1' and name in lucky['apks']:
+                continue
             if name == 'netdata':
                 signed.append(add_apk(apk, sdk_keys, package, name, '1.38.1-r4', ib/'packages',
                                       'Signed SDK, release feed admin/netdata + netdata-loop.patch '+checksum(HERE/'netdata-loop.patch')))
@@ -207,7 +208,7 @@ def install_plugins(work, ib, apk, output, force_sdk, *, standalone=False):
 
 def resolve_packages(ib, output, profile, installed):
     world = set((HERE / 'pve/world').read_text().split())
-    world={fw.REPLACE.get(n,n) for n in world}
+    world={fw.REPLACE.get(n,n) for n in world} | {'adguardhome'}
     removed = set((HERE / 'pve/removed').read_text().split())
     fail_unless(all(PACKAGE_NAME.fullmatch(x) for x in world | removed), 'Invalid PVE package')
     make_info = run('make', '-s', 'info', cwd=ib, capture=True)
