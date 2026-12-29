@@ -30,7 +30,7 @@ check IPv6前缀 sh -c 'ubus call network.interface dump | jsonfilter -e "@.inte
 check 防火墙 nft list table inet fw4
 check TUN test -c /dev/net/tun
 if command -v apk >/dev/null; then
-    for pkg in luci-i18n-attendedsysupgrade-zh-cn luci-app-openclash lucky openlist frps samba4-server netdata coremark luci-app-ramfree luci-app-autoreboot dnsmasq-full qemu-ga; do
+    for pkg in luci-i18n-attendedsysupgrade-zh-cn upstream-luci-app-openclash lucky upstream-openlist luci-app-upstream upstream-set-adguardhome upstream-set-lucky upstream-set-openlist frps samba4-server netdata coremark luci-app-ramfree luci-app-autoreboot dnsmasq-full qemu-ga; do
         check "$pkg" apk info -e "$pkg"
     done
     for pkg in luci-app-advanced-reboot luci-i18n-advanced-reboot-zh-cn haproxy ddns-scripts luci-app-homeproxy luci-app-passwall containerd modemmanager luci-proto-modemmanager wireguard-tools kmod-wireguard luci-proto-wireguard unetd; do
@@ -115,7 +115,7 @@ fi
 if [ -r /lib/apk/db/installed ]; then
     awk '/^P:/{n++} /^P:kmod-/{k++} /^I:/{size+=substr($0,3)}
          END{printf "%s APK %d 项，kmod %d 项，登记 %.1f MiB（实机基准 569、249、413.9）\n",
-             (n==569 && k==249?"PASS":"MANUAL"),n,k,size/1048576}' /lib/apk/db/installed
+             (n==574 && k==249?"PASS":"MANUAL"),n,k,size/1048576}' /lib/apk/db/installed
 fi
 if [ -x /usr/bin/lucky ] && command -v apk >/dev/null; then
     if apk info -e 'lucky=3.10.0-r1' >/dev/null 2>&1 &&

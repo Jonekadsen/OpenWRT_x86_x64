@@ -108,8 +108,12 @@ PYBOOT
             sed -i -e "s/^PKG_VERSION:=.*/PKG_VERSION:=$version/" \
                 -e "s|^PKG_SOURCE_URL:=.*|PKG_SOURCE_URL:=${lucky_url%/*}/|" \
                 -e "s/^PKG_HASH:=skip$/PKG_HASH:=$hash/" package/migration/lucky/Makefile
-            selected+=(lucky luci-app-lucky luci-i18n-lucky-zh-cn)
-            recipes+=(lucky luci-app-lucky)
+            if [[ ${PUBLISHER_LUCKY:-} != 1 ]]; then
+                selected+=(lucky)
+                recipes+=(lucky)
+            fi
+            selected+=(luci-app-lucky luci-i18n-lucky-zh-cn)
+            recipes+=(luci-app-lucky)
             ;;
         openlist)
             # Use the official Go host binary for the same compiler release as
@@ -138,6 +142,9 @@ PYBOOT
     esac
 done
 
+if [[ -n ${FIRMWARE_SUITE:-} ]]; then
+    . "$UPSTREAM_CODE/hook.sh"
+fi
 printf '%s\n' '# CONFIG_ALL is not set' '# CONFIG_ALL_NONSHARED is not set' \
     '# CONFIG_ALL_KMODS is not set' CONFIG_USE_APK=y > .config
 for name in "${selected[@]}"; do
@@ -177,5 +184,6 @@ for name in "${selected[@]}"; do
         echo "Expected exactly one SDK APK for $name, found ${#files[@]}" >&2
         exit 1
     fi
+    if [[ -n ${FIRMWARE_SUITE:-} && $name == *adguardhome* ]]; then continue; fi
     cp "${files[0]}" "$output/"
 done

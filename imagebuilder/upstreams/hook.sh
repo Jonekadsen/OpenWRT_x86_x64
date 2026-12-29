@@ -1,4 +1,4 @@
-# Only sourced by a disposable copy of sdk-build.sh in the feed job.
+# Shared by standalone APK tests and the firmware SDK build.
 ./scripts/feeds install -p packages adguardhome
 mkdir "$incoming/agh"
 tar -xzf "$incoming/agh.tgz" -C "$incoming/agh" --strip-components=1
@@ -10,7 +10,7 @@ sed -i 's|$(FAKEROOT) $(STAGING_DIR_HOST)/bin/apk mkpkg|$(FAKEROOT) python3 $(UP
 grep -Fq 'pack.py' include/package-pack.mk
 # No packaged replacement for a user's separately provisioned core.
 oc=package/migration/luci-app-openclash/root
-rm "$oc/etc/openclash/core/clash_meta"
+if [[ -z ${FIRMWARE_SUITE:-} ]]; then rm "$oc/etc/openclash/core/clash_meta"; fi
 printf '%s\n' '#!/bin/sh' 'echo "Use APK to update OpenClash" >&2' 'exit 1' > "$oc/usr/share/openclash/openclash_update.sh"
 python3 - <<'PYSDK'
 from pathlib import Path

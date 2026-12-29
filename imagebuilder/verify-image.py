@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import functools
+import firmware_plugins as fw
 from luci_dates import format_change
 import json
 import re
@@ -28,6 +29,8 @@ def report(apk, output, current):
     removed = previous.keys() - current.keys()
     replacements = {old: new for old, new in POLICY['replacements'].items()
                     if old in removed and new in current}
+    replacements.update({k:v for k,v in fw.REPLACE.items() if k in removed and v in current})
+    fail_unless(fw.REQUIRED <= current.keys() and not current.keys() & fw.REPLACE.keys(),'Incorrect firmware suite')
     # The ABI suffix was absent in older ImmortalWrt manifest entries.
     for old in sorted(removed):
         if not old.startswith('lib'):
@@ -58,6 +61,7 @@ def report(apk, output, current):
         missing.append(f'kernel={RELEASE["kernel"]}')
     for plugin in PLUGINS.values():
         for name, minimum in plugin['minimum'].items():
+            name=fw.REPLACE.get(name,name)
             if name not in current or version_order(current[name], minimum) not in ('=', '>'):
                 missing.append(f'{name}>={minimum}')
     for plugin in json.loads((output / 'plugins.json').read_text()):

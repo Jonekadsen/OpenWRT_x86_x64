@@ -98,14 +98,14 @@ else:
                           f"主表、备用 GPT 和 PMBR 校验通过，备用表位于 LBA {static['backup_lba']}"])
         lines.extend(f"{info[key]} SHA256 {value}" for key,value in trace['images'].items())
         (out/'provenance.json').write_text(json.dumps(trace,indent=2))
-        lucky = [item for item in read('plugins.json') if 'lucky' in item['name']]
+        lucky = [item for item in read('plugins.json') if 'lucky' in item['name'] and not item['name'].startswith('upstream-set-')]
         checks = read('qemu-results.json').get('checks',{})
         (out/'lucky-sdk.json').write_text(json.dumps({'trace':trace,'packages':lucky,
-            'sdk':len(lucky)==3 and all(item['provenance'].startswith('SDK ') for item in lucky),
+            'sdk':any(item['name']=='lucky' and item['provenance'].startswith('SDK ') for item in lucky),
             'checks':{k:v for k,v in checks.items() if 'Lucky' in k}},indent=2))
         lines.extend([info['release'], info['kernel_abi'], f"原始镜像 {info['virtual_bytes']} 字节，共 {len(packages)} 包"])
         lines.extend(f'{p.name} {p.stat().st_size} 字节' for p in out.iterdir() if p.suffix in ['.gz','.qcow2'])
-        lines.extend(f'{name} {packages.get(name)}' for name in ['luci-app-openclash','lucky','openlist','frps'])
+        lines.extend(f'{name} {packages.get(name)}' for name in ['upstream-luci-app-openclash','lucky','upstream-openlist','frps'])
         lines.append('Mihomo '+read('core.json').get('version','未记录'))
         lines.extend(f'{k} {len(v)}' for k,v in read('migration-diff.json').items() if isinstance(v,(dict,list)))
     for report in ['qemu-results.json','reference-upgrade.json']:

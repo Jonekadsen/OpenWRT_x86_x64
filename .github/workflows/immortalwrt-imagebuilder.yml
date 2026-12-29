@@ -98,7 +98,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential gawk gettext libncurses-dev libssl-dev libzstd-dev \
             python3 python3-setuptools python3-pexpect rsync unzip zlib1g-dev \
-            file gdisk squashfs-tools wget curl zstd xz-utils jq genisoimage qemu-utils \
+            file fonts-noto-cjk gdisk squashfs-tools wget curl zstd xz-utils jq genisoimage qemu-utils \
             qemu-system-x86 ovmf python3-venv e2fsprogs
           command -v mkisofs
       - name: 运行构建策略与更新回归测试
@@ -164,13 +164,16 @@ jobs:
           sudo usermod -aG kvm "$USER"
           python3 -m venv "$RUNNER_TEMP/web" --system-site-packages
           "$RUNNER_TEMP/web/bin/pip" install playwright==1.52.0
+          sg kvm -c '"$RUNNER_TEMP/web/bin/python" -u imagebuilder/luci_zh.py "$OUTPUT"'
           sg kvm -c '"$RUNNER_TEMP/web/bin/python" -u imagebuilder/rolling.py "$OUTPUT"'
       - name: 保存滚动升级诊断
         if: always() && steps.rolling.outcome != 'skipped'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: rolling-diagnostics
-          path: firmware-output/rolling*
+          path: |
+            firmware-output/rolling*
+            firmware-output/luci-zh*
           retention-days: 7
 
       - name: 校验历史镜像与上一正式版

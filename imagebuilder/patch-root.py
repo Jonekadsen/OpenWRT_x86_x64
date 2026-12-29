@@ -93,3 +93,14 @@ patch('lib/upgrade/platform.sh','partx -a - "/dev/$diskdev"','partx -a - "/dev/$
 patch('etc/init.d/rpcd','local timeout=$(uci -q get rpcd.@rpcd[0].timeout)',
       '''local timeout=$(uci -q get rpcd.@rpcd[0].timeout)
     if [ "$timeout" = 30 ]; then timeout=240; fi''')
+
+# ImageBuilder resolves exact APK versions. Keep only transaction roots on the device.
+from firmware_plugins import REQUIRED, SETS, REPLACE
+import re
+world=root/'etc/apk/world'
+lines=world.read_text().splitlines()
+names={re.split('[=<>~@]',line,1)[0] for line in lines}
+if not REQUIRED <= names or names & REPLACE.keys():
+    raise ValueError('Incomplete firmware suite in APK world')
+keep=[v for v in lines if re.split('[=<>~@]',v,1)[0] not in REQUIRED | {'lucky'}]
+world.write_text('\n'.join(sorted(keep+list(SETS)+['upstream-luci-app-openclash','luci-app-upstream']))+'\n')

@@ -92,7 +92,7 @@ def metrics(ib, output, disk, raw, current):
                              dependencies=info.partition('  depends:')[2].split('\n  provides:')[0].strip())
     (output/'apk-audit.json').write_text(json.dumps(records, indent=2, sort_keys=True))
     report.update(img_sha256=checksum(raw), compressed_bytes=raw.stat().st_size,
-                  package_count=len(current), luci_apps=sum(k.startswith('luci-app-') for k in current),
+                  package_count=len(current), luci_apps=sum(k.removeprefix('upstream-').startswith('luci-app-') for k in current),
                   apk_bytes=sum(row['size'] for row in records.values()), uncovered=sorted(current.keys()-records.keys()))
     with disk.open('rb') as f:
         f.seek(1024+160)
@@ -121,6 +121,10 @@ def metrics(ib, output, disk, raw, current):
 
 
 def audit(output, current, baseline):
+    import firmware_plugins as fw
+    if fw.REQUIRED & current.keys():
+        fail_unless(fw.REQUIRED <= current.keys() and not current.keys() & fw.REPLACE.keys(),'Incomplete upstream replacement')
+        baseline={fw.REPLACE.get(n,n):v for n,v in baseline.items()}
     extra = sorted(current.keys() - baseline.keys())
     missing = sorted(baseline.keys() - current.keys())
     removed = set((HERE / 'pve/removed').read_text().split())
@@ -130,8 +134,8 @@ def audit(output, current, baseline):
                  changed=changes, count=len(current))
     (output/'pve-diff.json').write_text(json.dumps(delta, indent=2))
     print('PVE diff', delta)
-    fail_unless(set(extra) <= {'f2fsck','losetup'} and not missing, 'Package set changed, review pve-diff.json before accepting')
-    (output/'luci-apps.txt').write_text(''.join(k+' - '+v+'\n' for k,v in sorted(current.items()) if k.startswith('luci-app-')))
+    fail_unless(set(extra) <= fw.EXTRAS and not missing, 'Package set changed, review pve-diff.json before accepting')
+    (output/'luci-apps.txt').write_text(''.join(k+' - '+v+'\n' for k,v in sorted(current.items()) if k.removeprefix('upstream-').startswith('luci-app-')))
 
 
 def complete_gpt(disk):

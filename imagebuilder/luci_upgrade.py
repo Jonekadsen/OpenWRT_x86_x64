@@ -9,7 +9,8 @@ def upload(port, firmware, expected, log):
         if not chrome:
             raise RuntimeError('Chromium required')
         browser = pw.chromium.launch(executable_path=chrome, headless=True)
-        page = browser.new_page()
+        context = browser.new_context(locale='en-US')
+        page = context.new_page()
         page.set_default_timeout(120000)
         try:
             # Retry only the idempotent login page GET while uhttpd settles.
@@ -27,6 +28,25 @@ def upload(port, firmware, expected, log):
                 login.fill('test-vm-only-43')
                 login.press('Enter')
             flash = page.get_by_text('Flash image...', exact=True).first
+            if log.name in ('rolling-0-browser.txt','rolling-7-browser.txt'):
+                flash.wait_for()
+                proof = context.new_page()
+                proof.set_default_timeout(45000)
+                proof.set_extra_http_headers({'Accept-Language':'zh-CN,zh;q=0.9'})
+                proof.set_viewport_size({'width':1540,'height':970})
+                errors = []
+                proof.on('pageerror',lambda exc: errors.append(str(exc)))
+                base = f'http://127.0.0.1:{port}/cgi-bin/luci/admin/'
+                proof.goto(base+'system/upstream')
+                proof.get_by_text('检查上游',exact=True).wait_for()
+                proof.screenshot(path=str(log.with_suffix('.upstream.png')),full_page=True)
+                proof.goto(base+'services/adguardhome')
+                proof.locator('#AdGuardHome_status strong').wait_for()
+                proof.locator('input[type=checkbox]').first.wait_for(state='attached')
+                proof.screenshot(path=str(log.with_suffix('.adguardhome.png')),full_page=True)
+                proof.close()
+                if errors:
+                    raise ValueError(errors)
             flash.click()
             log.with_suffix('.stage').write_text('opened upload dialog')
             page.locator('#modal_overlay input[type=file]').set_input_files(str(firmware))
