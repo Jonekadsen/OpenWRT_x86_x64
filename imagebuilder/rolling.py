@@ -52,7 +52,7 @@ def exercise(c,r):
     verify(c,r,'random data',f'head -c {length} /dev/urandom >/etc/openclash/roll.bin && test "$(wc -c </etc/openclash/roll.bin)" = {length} && sha256sum /etc/openclash/roll.bin /etc/config/lucky.daji/fixture >/etc/rolling.sums && sync')
     if browser:
         from luci_upgrade import upload
-        verify(c,r,'isolated login',r"printf 'test-vm-only-43\ntest-vm-only-43\n' | passwd root && uci set luci.main.lang=en && uci commit luci && df -k /tmp /boot && free")
+        verify(c,r,'isolated login',r"printf 'test-vm-only-43\ntest-vm-only-43\n' | passwd root && uci set luci.main.lang=auto && uci commit luci && df -k /tmp /boot && free")
         upload(18081,fw,report['target'],out/f'rolling-{index}-browser.txt')
         r['LuCI SHA256 and keep']='pass'
     else:

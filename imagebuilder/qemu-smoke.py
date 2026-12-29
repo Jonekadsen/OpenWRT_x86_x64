@@ -163,11 +163,18 @@ def smoke(console, results):
     rules = ['rules: ["MATCH,DIRECT"]']
     config = file_command('/tmp/migration-clash.yaml', 'mixed-port: 17890', 'mode: rule',
                           *rules)
-    check(console, results, 'OpenClash LuCI, init and Mihomo configuration',
+    check(console, results, 'Upstream suites, AdGuard Home and update RPC',
           f'apk info -e upstream-luci-app-openclash && apk info -e upstream-set-adguardhome && '
           'apk info -e upstream-set-openlist && apk info -e upstream-set-lucky && '
           'apk info -e luci-app-upstream && test -s /rom/www/luci-static/resources/view/AdGuardHome/base.js && '
-          'ubus call upstream status >/dev/null && ! apk info -e luci-app-adguardhome && '
+          'ubus call upstream status >/dev/null && ! apk info -e luci-app-adguardhome')
+    check(console, results, 'AdGuard Home native service and language pack',
+          'apk info -e adguardhome && test -x /rom/etc/init.d/adguardhome && '
+          'apk info -e upstream-luci-i18n-adguardhome-zh-cn && '
+          'ls /rom/usr/lib/lua/luci/i18n/*[Aa]d[Gg]uard[Hh]ome*.zh*.lmo && '
+          'grep -qx upstream-set-adguardhome /etc/apk/world && '
+          '! grep -E "^upstream-.*[=<>]" /etc/apk/world')
+    check(console, results, 'OpenClash LuCI, init and Mihomo configuration',
           f'sh -n /etc/init.d/openclash && {config} && '
           f'{mihomo} -v && {mihomo} -t -d /tmp/migration-clash -f /tmp/migration-clash.yaml')
     check(console, results, 'Mihomo local proxy connection',

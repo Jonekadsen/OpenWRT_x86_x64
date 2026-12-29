@@ -9,7 +9,7 @@ def upload(port, firmware, expected, log):
         if not chrome:
             raise RuntimeError('Chromium required')
         browser = pw.chromium.launch(executable_path=chrome, headless=True)
-        context = browser.new_context()
+        context = browser.new_context(locale='en-US')
         page = context.new_page()
         page.set_default_timeout(120000)
         try:
@@ -32,6 +32,8 @@ def upload(port, firmware, expected, log):
                 flash.wait_for()
                 proof = context.new_page()
                 proof.set_default_timeout(45000)
+                proof.set_extra_http_headers({'Accept-Language':'zh-CN,zh;q=0.9'})
+                proof.set_viewport_size({'width':1540,'height':970})
                 errors = []
                 proof.on('pageerror',lambda exc: errors.append(str(exc)))
                 base = f'http://127.0.0.1:{port}/cgi-bin/luci/admin/'
