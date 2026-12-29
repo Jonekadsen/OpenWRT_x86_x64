@@ -83,6 +83,13 @@ def discover(repo):
         if path != out / name:
             shutil.copyfile(path, out / name)
     validate_inventory(out)
+    # Firmware releases may carry older lock schemas. Refuse other channels.
+    oc=read(out/'plugins-lock.json')['openclash']
+    require(re.fullmatch(r'alpha-g[0-9a-f]+',oc['developer']['version'])
+            and re.fullmatch(r'https://raw[.]githubusercontent[.]com/vernesong/OpenClash/[0-9a-f]{40}/dev/meta/clash-linux-amd64-v3[.]tar[.]gz',
+                             oc['developer']['archive'][0]),'Expected amd64-v3 Alpha')
+    require(re.fullmatch(r'https://codeload[.]github[.]com/vernesong/OpenClash/tar[.]gz/[0-9a-f]{40}',oc['source'][0]),
+            'Unexpected OpenClash source')
     summary('更新项目 ' + ', '.join(changes) if changes else '未检测到更新，跳过构建和发布。')
     if changes and previous == datetime.now(timezone.utc).strftime('%Y年%m月%d日'):
         summary('今日 UTC 日期标签已发布，保留原镜像，更新留到下次检查。')

@@ -20,7 +20,13 @@ b.download(b.BASE+'/packages/x86_64/luci/'+old,work/old)
 name,digest=b.RELEASE['imagebuilder']
 b.unpack(b.download(b.TARGET_URL+'/'+name,work/name,digest),work/'ib')
 apk=work/'ib/staging_dir/host/bin/apk'
-b.run(apk,'--keys-dir',work/'ib/keys','verify',work/old)
+index=b.download(b.BASE+'/packages/x86_64/luci/packages.adb',work/'packages.adb')
+b.run(apk,'--keys-dir',work/'ib/keys','verify',index)
+(work/'repo').write_text(str(index)+'\n')
+(work/'verified').mkdir()
+b.run(apk,'--arch','x86_64','--keys-dir',work/'ib/keys','--no-network','--repositories-file',work/'repo',
+      'fetch','-o',work/'verified','luci-app-adguardhome=26.298.29275~c84adb9')
+assert b.checksum(work/'verified'/old)==b.checksum(work/old)
 b.run('openssl','ecparam','-name','prime256v1','-genkey','-noout','-out',work/'ui.key')
 b.run('openssl','pkey','-in',work/'ui.key','-pubout','-out',work/'ui.pem')
 ui=work/'ui'
@@ -37,6 +43,7 @@ b.run(apk,'mkpkg','--sign-key',work/'ui.key','-I','name:luci-app-upstream','-I',
 shutil.copy(work/'ui.pem',out)
 with tarfile.open(payload,'w') as t:
     t.add(pkg,arcname='packages')
+    t.add(index,arcname='packages.adb')
     t.add(work/old,arcname=old)
     t.add(out/'ui.pem',arcname='ui.pem')
     t.add(out/'luci-app-upstream-1.0.0-r1.apk',arcname='ui.apk')
@@ -75,7 +82,7 @@ def exercise(c,r):
         if r[label]!='pass': raise ValueError(label)
     check('ready','for n in $(seq 1 50); do pidof dnsmasq && pidof uhttpd && pidof lucky && exit 0; sleep 1; done; exit 1')
     check('payload','tar xf /dev/vdb -C /tmp && cd /tmp/packages && sha256sum -c SHA256SUMS && cp test.pem /etc/apk/keys/standalone.pem && cp lucky.pem /etc/apk/keys/official-lucky.pem && cp /tmp/ui.pem /etc/apk/keys/ && touch /tmp/only && apk --repositories-file /tmp/only add /tmp/ui.apk && apk --repositories-file /tmp/only add luci-app-upstream')
-    check('stage','mkdir -m 700 /etc/upstream-approved && cd /etc/upstream-approved && cp /tmp/packages/*adguardhome*.apk /tmp/luci-app-adguardhome*.apk . && echo adguardhome-ui-1.1.3-r1 >plan && sha256sum *.apk >SHA256SUMS')
+    check('stage','mkdir -m 700 /etc/upstream-approved && cd /etc/upstream-approved && cp /tmp/packages/*adguardhome*.apk /tmp/luci-app-adguardhome*.apk /tmp/packages.adb . && echo adguardhome-ui-1.1.3-r1 >plan && sha256sum *.apk packages.adb >SHA256SUMS')
     check('Lucky initial include', 'for i in $(seq 1 60); do test "$(uci -q get firewall.LUCKY_go.enabled)" = 1 && test -s /var/etc/LUCKY.include && exit 0; sleep 1; done; exit 1')
     check('before','! pidof AdGuardHome && sha256sum /etc/config/dhcp /etc/config/firewall /etc/config/adguardhome >/tmp/before && /etc/init.d/openlist stop && mkdir -p /etc/openlist')
     check('firewall baseline','cp -p /etc/config/firewall /tmp/fw.initial && uci show firewall >/tmp/fw.uci')

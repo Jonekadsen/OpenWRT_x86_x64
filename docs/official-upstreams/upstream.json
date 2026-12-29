@@ -1,48 +1,32 @@
 {
-  "OpenListTeam/OpenList-OpenWRT": {
-    "stable": "v4.2.10",
-    "url": "https://github.com/OpenListTeam/OpenList-OpenWRT/releases/tag/v4.2.10",
-    "apk_indexes": []
-  },
   "OpenListTeam/OpenList": {
     "stable": "v4.2.10",
-    "url": "https://github.com/OpenListTeam/OpenList/releases/tag/v4.2.10",
-    "apk_indexes": []
+    "url": "https://github.com/OpenListTeam/OpenList/releases/tag/v4.2.10"
   },
-  "vernesong/OpenClash": {
-    "stable": "v0.48.002",
-    "url": "https://github.com/vernesong/OpenClash/releases/tag/v0.48.002",
-    "apk_indexes": []
+  "OpenListTeam/OpenList-OpenWRT": {
+    "stable": "v4.2.10",
+    "url": "https://github.com/OpenListTeam/OpenList-OpenWRT/releases/tag/v4.2.10"
   },
   "MinimaxFlora/luci-app-adguardhome": {
     "stable": "v1.1.3",
-    "url": "https://github.com/MinimaxFlora/luci-app-adguardhome/releases/tag/v1.1.3",
-    "apk_indexes": []
+    "url": "https://github.com/MinimaxFlora/luci-app-adguardhome/releases/tag/v1.1.3"
   },
-  "gdy666/luci-app-lucky": {
-    "stable": "v2.19.5",
-    "url": "https://github.com/gdy666/luci-app-lucky/releases/tag/v2.19.5",
-    "apk_indexes": []
-  },
-  "netdata/netdata": {
-    "stable": "v2.13.1",
-    "url": "https://github.com/netdata/netdata/releases/tag/v2.13.1",
-    "apk_indexes": []
-  },
-  "MetaCubeX/mihomo": {
-    "stable": "v1.19.36",
-    "url": "https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.36",
-    "apk_indexes": []
+  "Lucky-site": {
+    "beta": "v3.10.0beta",
+    "stable": "v3.8.1",
+    "selected": "v3.10.0beta"
   },
   "OpenClash-dev": {
-    "commit": "8a15c63cb58075eaba5b304c73b0e6309f25ca09",
+    "sha": "28c9c7e1ef8ffeeb35522a295ba36cd848e285da",
     "version": "0.48.027"
   },
-  "Lucky-site": "3.8.1",
-  "ImmortalWrt-packages": "3f37537ae8f410bd300852330a0e540d71c70a95",
-  "cores": {
-    "url": "https://raw.githubusercontent.com/vernesong/OpenClash/53a0e9a7df31e3f197fe991b8506f4bc384745b1/dev/core_version",
-    "mihomo": "alpha-g1014944",
-    "smart": "alpha-smart-g71d0268"
+  "alpha": {
+    "version": "alpha-g13b484b",
+    "commit": "10649bf295013b4d219276962ebb8a900678de6d",
+    "upstream_commit": "13b484b7afd74687bef75bd71caa6b384d6f90e8",
+    "archive_sha256": "19ef7dca9bef9731d16d47ade993d97a6547841ed41879626ceb7cb93b2d1d9a",
+    "elf_sha256": "65e523abbed7a80d4d4e663d1ffc04f0cc3f897af98cba62edcbfa46b53003fa",
+    "arch": "linux-amd64-v3",
+    "blob": "ed98591c63726f13a567f3aa56b2ac7d0fa7cf3f"
   }
 }

@@ -117,6 +117,7 @@ if mode == 'plugins':
         fail_unless(re.fullmatch(r'v\d+\.\d+\.\d+', value), 'Invalid release tag')
         return tuple(map(int, value[1:].split('.')))
     candidate = copy.deepcopy(PLUGINS)
+    candidate['openclash'].pop('reviewed_release', None)
     dev = report['openclash-dev']
     minimum = candidate['openclash']['minimum']
     if version('v'+dev['version']) > version('v'+minimum['luci-app-openclash']):
@@ -125,7 +126,7 @@ if mode == 'plugins':
             archive = download(source,Path(tmp)/'source.tar.gz')
             candidate['openclash']['source'] = [source,checksum(archive)]
             minimum['luci-app-openclash'] = dev['version']
-    # Developer in OpenClash follows core/dev/meta, independently of MetaCubeX stable.
+    # Only the amd64-v3 Alpha line from core/dev/meta is permitted.
     api = 'https://api.github.com/repos/vernesong/OpenClash'
     sha = json.loads(fetch(api+'/commits/core'))['sha']
     fail_unless(re.fullmatch('[0-9a-f]{40}', sha), 'Invalid core commit')
