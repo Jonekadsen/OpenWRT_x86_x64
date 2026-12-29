@@ -17,7 +17,7 @@
 
 ## 检测与构建
 
-Official upstream audit 每周六北京时间 04:21 在默认分支检测，手动 sdk 选项才会单独编译和运行 KVM。分支测试不触发正式发布。复用 weekly.py 与 discover.py，检测报告读本次核验的官方索引。history.json 是历史版本示例，不会收集现场信息。status.py 可在本地读取相同格式的版本 JSON，不应上传私人配置。
+固件工作流每天北京时间 08:17 统一检测。Official upstream audit 保留手动入口，手动 sdk 选项才会单独编译和运行 KVM。分支测试不触发正式发布。复用 weekly.py 与 discover.py，检测报告读本次核验的官方索引。history.json 是历史版本示例，不会收集现场信息。status.py 可在本地读取相同格式的版本 JSON，不应上传私人配置。
 
 构建锁仅用于重现已审核的候选。SDK 使用 plugins-lock.json 及 upstreams/source-lock.json，不直接执行最新远端配方。适配补丁失效或组件版本变化时，需要复核应用版本下限、套件修订号和迁移白名单。独立构建输出包括官方签名 Lucky 和临时签名的兼容包。不要在生产机导入归档中的临时公钥。正式分发建议在离线可信机核对源码、构建记录与包元数据后单独签名，并通过独立渠道核对公钥指纹。私钥不进入 CI 或路由器。APK 信任不按项目隔离。
 

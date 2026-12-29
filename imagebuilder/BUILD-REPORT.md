@@ -184,3 +184,10 @@ Phase3 原始尾部为零，实测逐分区升级后旧位置有匹配的完整�
 | MANUAL | PVE 新候选 | I210 直通、实际 PPPoE 与 IPv6 PD、真实域名、订阅、网盘、共享权限、公网 FRPC、长期稳定性和多次重启须在克隆机验证 |
 
 详见 [PVE 迁移与回滚](MIGRATION.md)。只读检查不会向外发送配置或报告。
+
+## 每日官方渠道验收
+
+- [只读检查 52553006266](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/52553006266) 对比最新发布标签，发现 OpenClash Dev 同版本插件目录变更，未触发编译。
+- [第一次演练 52553317001](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/52553317001) 的预检发现同日演练模式影响单元测试，已隔离模式参数并增加覆盖。
+- [实际候选演练 52553456431](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/52553456431) 使用 Dev 提交 28c9c7e，574 个包、44 项启动与服务检查、中文页面、八轮升级、上个正式版升级、KVM 冷启动和热重启、原版升级、磁盘与发布前检查通过。演练不执行正式发布，不包含手动 Phase3 专项或 TCG 重启矩阵。
+- 日常检测按最新发布标签的锁去重。只有 main 的正式流程可创建发布，报告、校验清单和日志留在 Actions 中。调度时间为北京时间每天 08:17，GitHub 排队可能延迟。
