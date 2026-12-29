@@ -29,12 +29,12 @@ cd /etc/upstream-approved
 state=/etc/upstream-approved
 ls -nd . | awk '$1=="drwx------" && $3==0 {ok=1} END {exit !ok}'
 [ ! -e "$state/interrupted" ]
-[ "$(cat plan)" = 'adguardhome-ui-1.1.3-r1' ]
+[ "$(cat plan)" = 'adguardhome-ui-1.1.3-r2' ]
 sha256sum -c SHA256SUMS
 old=luci-app-adguardhome-26.298.29275~c84adb9.apk
-app=upstream-luci-app-adguardhome-1.1.3-r1.apk
-lang=upstream-luci-i18n-adguardhome-zh-cn-1.1.3-r1.apk
-suite=upstream-set-adguardhome-1.1.3-r1.apk
+app=upstream-luci-app-adguardhome-1.1.3-r2.apk
+lang=upstream-luci-i18n-adguardhome-zh-cn-1.1.3-r2.apk
+suite=upstream-set-adguardhome-1.1.3-r2.apk
 apk verify packages.adb
 echo "$PWD/packages.adb" >official
 mkdir -p verified
@@ -51,7 +51,11 @@ apk info -e adguardhome
 localapk() { apk --no-network --repositories-file "$state/empty" "$@"; }
 guard() { sha256sum /etc/config/adguardhome /etc/config/firewall /etc/config/dhcp /etc/config/openclash; }
 guard >"$state/guard"
-cp -p /etc/apk/world "$state/world"
+cp -p /etc/apk/world "$state/$1.world"
+check_change() {
+    localapk del --simulate "$1" >"$state/removals"
+    awk '/Purging|Removing|Installing|Upgrading|Downgrading/ && $3 !~ /^(luci-app-adguardhome|upstream-(set-adguardhome|luci-app-adguardhome|luci-i18n-adguardhome-zh-cn))$/ {exit 1}' "$state/removals"
+}
 restore() {
     apk --no-network --repositories-file "$PWD/official" add luci-app-adguardhome &&
     apk info -e luci-app-adguardhome && ! apk info -e upstream-set-adguardhome
@@ -61,6 +65,7 @@ case "$1" in
     apk info -e 'luci-app-adguardhome=26.298.29275~c84adb9'
     touch "$state/interrupted"
     localapk add adguardhome
+    check_change luci-app-adguardhome
     localapk del luci-app-adguardhome
     if localapk add "./$app" "./$lang" "./$suite" &&
        localapk add upstream-luci-app-adguardhome upstream-luci-i18n-adguardhome-zh-cn upstream-set-adguardhome &&
@@ -76,6 +81,7 @@ case "$1" in
  rollback)
     apk info -e upstream-set-adguardhome
     touch "$state/interrupted"
+    check_change upstream-set-adguardhome
     localapk del upstream-set-adguardhome
     restore || exit 1;;
  *) exit 1;;

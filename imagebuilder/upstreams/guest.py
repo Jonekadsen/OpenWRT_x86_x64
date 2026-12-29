@@ -72,7 +72,9 @@ def browser(stage):
                 page.get_by_text('已提交',exact=False).first.wait_for()
             if stage=='updated':
                 page.goto(url+'services/adguardhome')
-                page.get_by_text('未运行',exact=False).first.wait_for()
+                page.get_by_text(re.compile('未在?运行')).first.wait_for()
+                page.get_by_text('工作目录',exact=True).first.wait_for()
+                assert '默认账号' not in page.locator('body').inner_text()
             if errors: raise ValueError(errors)
         finally:
             page.screenshot(path=str(out/'luci.png'))
@@ -86,7 +88,7 @@ def exercise(c,r):
     check('ready','for n in $(seq 1 50); do pidof dnsmasq && pidof uhttpd && pidof lucky && exit 0; sleep 1; done; exit 1')
     check('payload','tar xf /dev/vdb -C /tmp && cd /tmp/packages && sha256sum -c SHA256SUMS && cp test.pem /etc/apk/keys/standalone.pem && cp lucky.pem /etc/apk/keys/official-lucky.pem && cp /tmp/ui.pem /etc/apk/keys/ && touch /tmp/only && apk --repositories-file /tmp/only add /tmp/ui.apk && apk --repositories-file /tmp/only add luci-app-upstream')
     check('Alpha probe','mkdir /tmp/probe && tar xzf /tmp/alpha.tgz -C /tmp/probe clash && /tmp/probe/clash -v | grep -F "' + b.PLUGINS['openclash']['developer']['version']+' linux amd64"')
-    check('stage','mkdir -m 700 /etc/upstream-approved && cd /etc/upstream-approved && cp /tmp/packages/*adguardhome*.apk /tmp/luci-app-adguardhome*.apk /tmp/packages.adb . && echo adguardhome-ui-1.1.3-r1 >plan && sha256sum *.apk packages.adb >SHA256SUMS')
+    check('stage','mkdir -m 700 /etc/upstream-approved && cd /etc/upstream-approved && cp /tmp/packages/*adguardhome*.apk /tmp/luci-app-adguardhome*.apk /tmp/packages.adb . && echo adguardhome-ui-1.1.3-r2 >plan && sha256sum *.apk packages.adb >SHA256SUMS')
     check('Lucky initial include', 'for i in $(seq 1 60); do test "$(uci -q get firewall.LUCKY_go.enabled)" = 1 && test -s /var/etc/LUCKY.include && exit 0; sleep 1; done; exit 1')
     check('before','! pidof AdGuardHome && sha256sum /etc/config/dhcp /etc/config/firewall /etc/config/adguardhome >/tmp/before && /etc/init.d/openlist stop && mkdir -p /etc/openlist')
     check('firewall baseline','cp -p /etc/config/firewall /tmp/fw.initial && uci show firewall >/tmp/fw.uci')
@@ -101,7 +103,7 @@ def exercise(c,r):
     def action(stage):
         browser(stage)
         check(stage,'for i in $(seq 1 25); do test ! -d /tmp/upstream-status/busy && break; sleep 1; done; cat /tmp/upstream-status/detail; tail -1 /tmp/upstream-status/log | grep "'+stage+' 成功"')
-    check('reject invalid package','cd /etc/upstream-approved && cp upstream-set-adguardhome-1.1.3-r1.apk /tmp/good && echo x >>upstream-set-adguardhome-1.1.3-r1.apk && ! /usr/libexec/upstream-transaction install && apk info -e luci-app-adguardhome && mv /tmp/good upstream-set-adguardhome-1.1.3-r1.apk && sha256sum -c SHA256SUMS')
+    check('reject invalid package','cd /etc/upstream-approved && cp upstream-set-adguardhome-1.1.3-r2.apk /tmp/good && echo x >>upstream-set-adguardhome-1.1.3-r2.apk && ! /usr/libexec/upstream-transaction install && apk info -e luci-app-adguardhome && mv /tmp/good upstream-set-adguardhome-1.1.3-r2.apk && sha256sum -c SHA256SUMS')
     action('install')
     check('enhanced','apk info -e upstream-set-adguardhome && sha256sum -c /tmp/before && ! pidof AdGuardHome')
     action('rollback')
