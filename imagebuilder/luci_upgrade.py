@@ -9,7 +9,8 @@ def upload(port, firmware, expected, log):
         if not chrome:
             raise RuntimeError('Chromium required')
         browser = pw.chromium.launch(executable_path=chrome, headless=True)
-        page = browser.new_page()
+        context = browser.new_context()
+        page = context.new_page()
         page.set_default_timeout(120000)
         try:
             # Retry only the idempotent login page GET while uhttpd settles.
@@ -29,7 +30,7 @@ def upload(port, firmware, expected, log):
             flash = page.get_by_text('Flash image...', exact=True).first
             if log.name in ('rolling-0-browser.txt','rolling-7-browser.txt'):
                 flash.wait_for()
-                proof = page.context.new_page()
+                proof = context.new_page()
                 proof.set_default_timeout(45000)
                 errors = []
                 proof.on('pageerror',lambda exc: errors.append(str(exc)))

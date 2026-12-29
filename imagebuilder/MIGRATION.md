@@ -124,3 +124,9 @@ OpenClash 0.48.024 使用 [Developer 分支 Meta 核心](https://github.com/vern
 
 > [!CAUTION]
 > 若怀疑 GPT 原先损坏，不要先开机检查。在本次隔离实验中，OVMF 在进入 GRUB 时已经改写了错误的备用 GPT 头。disabled 无法限制 Linux 启动前的写入。请在宿主离线只读检查副本，见 [实测边界](DISK.md#ovmf-在-linux-启动前的写入边界)。
+
+### 固件内置官方上游套件
+
+安装带有 upstream 套件的整盘镜像后，在「系统 → 官方更新」查看本机包和上游渠道，在「服务 → AdGuard Home」使用 MinimaxFlora 界面。保留官方 adguardhome 服务，中文包随界面安装。没有启用自建源，检测更新不会安装软件。安装和回滚按钮仅处理另行审核、由管理员放置的 AdGuard Home 界面包。
+
+OpenList、Lucky 和 AdGuard Home 界面按套件管理。OpenClash 使用 Dev 和 amd64-v3 Alpha。不要把旧的 /etc/apk/world 或旧 APK 数据库覆盖回新系统。升级前在 PVE 克隆机上验证备份恢复，停止写入后备份 SQLite 和 Lucky 数据，保留可恢复的整盘快照。使用本项目同布局镜像进行保留配置升级。官方 ASU 无法提供这些独立命名的包，不要用它重建此镜像。回滚优先恢复完整快照。

@@ -115,7 +115,7 @@ fi
 if [ -r /lib/apk/db/installed ]; then
     awk '/^P:/{n++} /^P:kmod-/{k++} /^I:/{size+=substr($0,3)}
          END{printf "%s APK %d 项，kmod %d 项，登记 %.1f MiB（实机基准 569、249、413.9）\n",
-             (n==569 && k==249?"PASS":"MANUAL"),n,k,size/1048576}' /lib/apk/db/installed
+             (n==574 && k==249?"PASS":"MANUAL"),n,k,size/1048576}' /lib/apk/db/installed
 fi
 if [ -x /usr/bin/lucky ] && command -v apk >/dev/null; then
     if apk info -e 'lucky=3.10.0-r1' >/dev/null 2>&1 &&

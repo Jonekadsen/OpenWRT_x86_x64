@@ -20,7 +20,7 @@ def assemble(b,work,ib,apk,output,signed):
     stage=work/'isolated'
     keys=work/'sdk-keys'
     key=ib/'keys/local-private-key.pem'
-    publisher=[p for p in signed if 'lucky' in p['name']]
+    publisher=[p for p in signed if "lucky" in p["name"]]
     (output/'lucky-inputs.json').write_text(json.dumps(publisher,indent=2))
     actual={'lucky':next(p['version'] for p in signed if p['name']=='lucky')}
     for path in stage.glob('*.apk'):
