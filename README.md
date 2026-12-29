@@ -24,6 +24,10 @@
 
 [Phase 4 设计与限制](imagebuilder/PHASE4.md) · [实机软件包差异](imagebuilder/PACKAGE-DIFF.md) · [验收报告](imagebuilder/BUILD-REPORT.md)
 
+固件内置 **MinimaxFlora 适配版 LuCI 与简体中文包**，沿用 ImmortalWrt 的 AdGuard Home 核心、服务用户和配置目录。管理入口在「服务 → AdGuard Home」。新装不自动接管 DNS。
+
+「系统 → 官方更新」显示本机版本和上游渠道。只有另行在本机放置审核过的 AdGuard Home 界面包，才能使用安装和回滚按钮。其他套件随本项目镜像交付。参见[升级与回滚说明](imagebuilder/MIGRATION.md)。
+
 本分支面向 VirtIO LAN 和 Intel I210 WAN。以实机验证的 569 包为审核基线，保留 QEMU Guest Agent、CoreMark、RAMFree 和定时重启及其中文包。DDNS 由 Lucky 接管。升级前请核对 Lucky 版本与 OpenList 备份。
 
 ## 选择镜像
@@ -50,7 +54,7 @@ Release 只上传 IMG.GZ 和 QCOW2。完整验收报告、软件包清单、迁�
 | 存储与资源 | 512 MiB FAT · 1024 MiB 基础根分区 · F2FS 自动扩容 · 测试环境为 4 vCPU、2 GiB 内存、2 GiB 磁盘 |
 | 管理 | `10.10.10.2/24` · 主机名 `OpenWrt` · Argon 主题 · LuCI 在线升级中文翻译 |
 | 网络 | VirtIO · Intel igb · PPPoE · IPv6 · Firewall4 / nftables |
-| 服务 | OpenClash · Lucky · OpenList · FRPS · Samba · Netdata · Lucky DDNS |
+| 服务 | OpenClash · Lucky · OpenList · AdGuard Home · FRPS · Samba · Netdata · Lucky DDNS |
 
 **OpenClash** 新装默认开机自启。未配置时等待导入，保留配置升级沿用用户开关。使用 Developer Alpha `linux-amd64-v3`。请确认宿主机支持 x86-64-v3，并向虚拟机透传相应 CPU 指令集。旧配置如含 `type: smart` 策略组，请先在副本上调整并验证。此版本不带 Smart 核心、蜂窝网络、WireGuard 或 UNet。
 

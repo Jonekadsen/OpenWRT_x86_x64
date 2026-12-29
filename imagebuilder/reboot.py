@@ -21,12 +21,20 @@ def cycle(console, checks, resets):
         console.sendline('')
         console.expect(r'root@[^:\r\n]+:[^\r\n]*# ', timeout=60)
         label = 'cold' if index == 0 else f'warm {index}'
+        # The bridge can be up before procd starts the management services.
+        qemu.check(console, checks, label+' services',
+                   'for i in $(seq 1 55); do test "$(readlink /overlay/.fs_state)" = 2 && pidof uhttpd && pidof dnsmasq && pidof dropbear && exit 0; '
+                   'sleep 1; done; uptime; ls -l /overlay/.fs_state; grep -E "/rom|/overlay" /proc/mounts; ip a show br-lan; exit 1')
+        if checks.pop(label+' services') != 'pass':
+            checks[label]='fail (services not ready)'
+            raise ValueError('Management services failed to start')
         qemu.check(console, checks, label,
                    'for i in $(seq 1 25); do test -d /sys/firmware/efi && test "$(readlink /overlay/.fs_state)" = 2 && '
                    f'grep -q " /rom squashfs " /proc/mounts && test "$(uname -r)" = {RELEASE["kernel"].split("~")[0]} && '
                    'ip addr show br-lan | grep -Fq 10.10.10.2/24 && pidof dnsmasq && pidof dropbear && '
                    'pidof uhttpd && nft list table inet fw4 >/dev/null && exit 0; sleep 1; done; exit 1')
         if checks[label] != 'pass':
+            qemu.check(console, checks, 'diagnosis', 'uptime; ls -ld /sys/firmware/efi /overlay/.fs_state; grep -E "/rom|/overlay" /proc/mounts; uname -r; ip a show br-lan; nft list tables')
             raise ValueError('Incomplete system initialization, refusing premature reset')
         if index < resets:
             console.sendline('reboot')
