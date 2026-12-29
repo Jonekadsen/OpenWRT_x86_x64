@@ -27,7 +27,7 @@ fi
 # transition. These are fixed paths, never parameters supplied by the browser.
 cd /etc/upstream-approved
 state=/etc/upstream-approved
-[ "$(stat -c %u:%a .)" = 0:700 ]
+ls -nd . | awk '$1=="drwx------" && $3==0 {ok=1} END {exit !ok}'
 [ ! -e "$state/interrupted" ]
 [ "$(cat plan)" = 'adguardhome-ui-1.1.3-r1' ]
 sha256sum -c SHA256SUMS
