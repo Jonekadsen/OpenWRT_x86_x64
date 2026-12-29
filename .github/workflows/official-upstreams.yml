@@ -15,7 +15,6 @@ permissions:
   contents: read
 jobs:
   discover:
-    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[guest]')
     runs-on: ubuntu-24.04
     env:
       OUTPUT: ${{ github.workspace }}/report
@@ -55,45 +54,24 @@ jobs:
           retention-days: 14
   guest:
     needs: [discover, sdk]
-    if: >-
-      !cancelled() && (needs.discover.result == 'success' || needs.discover.result == 'skipped') &&
-      (needs.sdk.result == 'success' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[guest]')))
-    permissions:
-      actions: read
-      contents: read
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: 选择同次构建或测试分支指定的 SDK 归档
-        id: source
-        env:
-          BUILT: ${{ needs.sdk.result }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          id=$GITHUB_RUN_ID
-          if [[ $BUILT != success ]]; then
-            id=52455657357
-            gh run watch "$id" --exit-status --interval 45
-          fi
-          echo "id=$id" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: isolated-test-only
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.source.outputs.id }}
           path: candidate
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: detection
-          github-token: ${{ github.token }}
-          run-id: ${{ needs.discover.result == 'success' && github.run_id || '52456084925' }}
           path: candidate/detection
       - name: 在只读基线的临时副本中测试
         run: |
           sudo apt-get update
+          python3 -B imagebuilder/upstreams/compat.py candidate/detection candidate/reports/versions.json > candidate/reports/upgrade-preflight.json
           sudo apt-get install -y fonts-noto-cjk python3-pexpect python3-venv qemu-system-x86 ovmf qemu-utils zstd
           sudo usermod -aG kvm "$USER"
           python3 -m venv "$RUNNER_TEMP/web" --system-site-packages

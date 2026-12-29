@@ -1,37 +1,44 @@
-# 独立追踪官方上游
+# 官方上游与本地安装验收
 
-[本次版本清单](status.md) · [机器可读结果](status.json) · [上游记录](upstream.json)
+[版本观察](status.md) · [检测数据](upstream.json) · [升级预检](upgrade-preflight.json)
 
-## 可复用的已有功能
+## 版本与安装分离
 
-固件发现沿用 weekly.py、discover.py、plugin_candidates.py 和发行版签名检查。从上次 Release 恢复构建输入只发生在 runner 临时检出目录。新任务只有 contents:read，不能写入仓库、发布固件或访问路由器。原固件工作流没有改动。
+普通软件、驱动及内核模块由 ImmortalWrt 25.12.2 签名索引管理。基础组件 base-files、kernel、libc 的保护不变。下列渠道只产生候选。页面不会按上游版本直接下载并执行程序。
 
-监测任务每周六北京时间 04:21 执行，需合入默认分支。手动运行 Official upstream audit 可选 sdk。检测结果放入 Actions Summary 和 detection 归档。应先看任务是否通过，再查看 status.json。历史版本见 imagebuilder/upstreams/history.json，仅包含曾经报告的版本号。未实时采集的运行版本显示为空。OpenList 和 Lucky 的套件版本只表示上游发布批次，不能用来比较中文包日期版本。Smart 与 Alpha 仅分别记录标识，不切换核心。
+| 项目 | 版本依据 | 审核及安装边界 |
+|---|---|---|
+| OpenList | OpenListTeam/OpenList 核心及 Web、OpenListTeam/OpenList-OpenWRT 发布套件 | 分别检查，SDK 保留数据库保护、libgcc 和 TLS 安全默认值。套件内部依赖每个组件真实版本，三者无需同号。 |
+| Lucky | 官方站目录，识别 Beta 和稳定版 | 以不降级为前提，较新版本优先，同一数字版本优先展示 Beta。Beta 未识别时参考稳定版。官方签名 lucky 保持原名，核对公钥、二进制和版本。SDK 只封装禁用直接换核心的管理界面和中文包。新 Beta 不继承旧版的发布许可。 |
+| OpenClash | 官方 Dev 的 Makefile 和提交 | 独立 UI 不携带核心，不允许直接覆盖 APK 的更新脚本。旧版卸载存在删除配置和调整防火墙 include 的风险，原名转换限一次性隔离机。 |
+| Mihomo | 官方 OpenClash core/dev/meta 的 Alpha linux-amd64-v3 | 验证提交祖先、Git Blob、归档和 ELF 摘要、ELF 架构及内嵌版本，解析实际 Mihomo 提交。只解压 UPX 副本。KVM 在临时目录运行 -v，安装插件不替换已有核心。运行前检查目标 CPU 的 v3 支持。 |
+| AdGuard Home | 原生 adguardhome 走 ImmortalWrt；管理界面来自 MinimaxFlora | 仅适配安全的基础 JS、服务状态和中文，不移植核心下载、DNS 管理、第二套 init、递归卸载等功能。不包含原项目全部页面。 |
+| Netdata | 仅 ImmortalWrt | 保留原生 1.38.1-r4 和 METASYNC 修复。独立任务不编译 Netdata。官方更高版本须复核源码并通过正常关机回归，之后才可替代。 |
 
-系统依赖、驱动、AdGuard Home 核心使用七个发行版签名索引。OpenList 核心和 Web、OpenWRT 配方必须协调审核。Lucky 以官方发布站稳定目录为准，不能拿 GitHub 历史 IPK 或较旧稳定版替代 3.10.0 Beta。优先使用发布者签名且无需改动的原包。使用独立名称和禁止直接更新核心时需要重新封装。OpenClash 单独比较稳定和开发版。MinimaxFlora 是跨项目适配，不按日期排序。Netdata 同时跟踪 upstream 和 ImmortalWrt 配方提交。上游修复不意味着发行版已包含修复。
+## 检测与构建
 
-## 构建和验证边界
+Official upstream audit 每周六北京时间 04:21 在默认分支检测，手动 sdk 选项才会单独编译和运行 KVM。分支测试不触发正式发布。复用 weekly.py 与 discover.py，检测报告读本次核验的官方索引。history.json 是历史版本示例，不会收集现场信息。status.py 可在本地读取相同格式的版本 JSON，不应上传私人配置。
 
-新任务独立使用原 SDK、IB 中的宿主工具和 sdk-build.sh 临时副本，不运行 make image。SDK 输入使用审核过的源码锁，不自动把发现结果当作构建输入。更新前检查 source-lock.json、candidate.py 的版本下限、plugins-lock.json 和 cohort.py 的套件修订号。套件成员变动必须推进套件修订号。需要私有独立维护的构建输入应先在分支中测试，不直接更新主线固件锁。
+构建锁仅用于重现已审核的候选。SDK 使用 plugins-lock.json 及 upstreams/source-lock.json，不直接执行最新远端配方。适配补丁失效或组件版本变化时，需要复核应用版本下限、套件修订号和迁移白名单。独立构建输出包括官方签名 Lucky 和临时签名的兼容包。不要在生产机导入归档中的临时公钥。正式分发建议在离线可信机核对源码、构建记录与包元数据后单独签名，并通过独立渠道核对公钥指纹。私钥不进入 CI 或路由器。APK 信任不按项目隔离。
 
-保留官方 OpenList 源码和数据库保护、libgcc 及 TLS 默认修复。Netdata 继续应用 netdata-loop.patch。AdGuard Home 适配只选取基础 JS 与中文，复用小写 UCI 及官方服务，排除上游卸载钩子及核心下载机制。Lucky 先核验固定官方公钥、三个 APK 及二进制摘要。OpenClash 独立插件不包含核心，关闭直接替换插件的更新脚本并移除新包的危险卸载逻辑。补丁上下文失效时终止构建。
+## LuCI 使用范围
 
-没有生成或发布第三方软件源。SDK 构建归档只是测试材料，保留 14 天。临时公钥只验证构建内一致性，不得导入生产设备。check.py 在空根中检查 13 个本地包及签名官方索引的依赖模拟，不执行安装钩子。旧版 [PR #9 合成环境证据](../apk-feed-52039224374/) 仅供回归参考，不能证明本批次运行兼容。
+系统 → 官方更新。读取本机 APK 登记和核心文件版本。渠道参考可能来自构建记录，点击检查上游后查看操作记录，网络失败时不将旧缓存当作新检查结果。原生组件沿用发行版管理器。菜单授权由独立 rpcd ACL 控制，不修改系统软件包管理器。写操作只有固定方法，不接受用户输入命令、URL 或文件名。
 
-## 本地安装与版本约束
+当前浏览器安装与回滚只开放固定的 AdGuard Home 界面包组合，需离线管理员事先审核并在设备本地配置仅 root 可读写的批准目录，且服务必须处于停止状态。旧包依靠原版签名 packages.adb 和 apk fetch 校验；独立包要求签名和逐文件摘要。互斥运行。出现 interrupted 标记须先离线核查数据库、world 和已安装文件，不可直接清除后重试。KVM 使用临时信任和合成配置，不能照搬到生产设备。其他组件只提供版本、更新来源和复核提示。
 
-test-local.sh 只在空目录、无软件源、无网络的 APK 数据库操作。先按本地文件安装四个临时签名包，再按独立名称重新声明，最后由精确依赖三个组件的套件独立持有 world 项。升级到第二版后重复上述过程，拒绝高版本冲突包。此方法依赖每次更新同时提供完整组件和新套件。禁止把测试里的 del 命令直接套在生产上，缺少套件依赖会真的卸载组件。
+## 升级和恢复
 
-生产部署仍需完成原名包迁移、旧卸载脚本防护、完整本地包验签、恢复演练和断电恢复。安装文件若来自不受信任的本地包，必须停下。优先采用官方已信任签名，需重建时由使用者在可信构建机审核并签名，不需要托管仓库。不要将同批下载的公钥直接视为可信。更新前模拟完整事务，比较 world 和依赖闭包，仅允许指定插件变动，保留 base-files、kernel、libc。失败时回退同代 APK、world 和数据，不覆盖其他服务。新旧包名迁移另行验收，不在本任务中执行。
+- 独立名称使用 upstream-。world 只保留协调套件和单独插件名，确有需要的原生服务保持原名。包文件安装产生的校验约束通过离线按名称声明收敛；只有套件依赖得到确认才可去除多余组件声明。严禁照搬 guest.py 中的临时迁移命令。
+- 对公用 ASU 先检查全部包是否可见。七个官方索引缺少独立包，且 Netdata 低于已验证版本。当前不应直接使用公共 ASU 或 owut 升级这套组合。compat.py 输出离线预检，不会向远程提交构建请求，也不改变现场升级行为。
+- ImageBuilder 需使用经验证的本地 APK、可信公钥、同一发行版与内核 ABI，在独立构建中替换冲突的旧 UI 名称并保留原名修复版 Netdata。现有主线固件默认选择未切换。sysupgrade 备份包含文件不代表升级后自动恢复这些包。
+- 生产前必须另行授权。先准备 PVE 可还原快照及离机配置、原 APK 和 world 备份。停止服务或用数据库一致性备份，保留同一代 SQLite、WAL、LevelDB、Lucky 数据和 OpenClash 目录。先克隆验证迁移、回退和网络状态，再决定是否操作生产。
 
-## 统一入口设计，尚未实施
+## 真实测试记录
 
-ImmortalWrt 的 luci-app-package-manager 调用 list-available 和 list-installed，未找到同时匹配上述渠道和补丁的现成 LuCI 页面。先使用 Actions 查看和检查更新。可选的本地页面只读取已验证的检测结果，并把本机 APK 版本与本地可信运行版本交叉核对。检查接口只接受项目枚举，安装接口只接受已完成验证的候选摘要，禁止自由命令、URL 和任意路径。安装前要求单独确认、互斥、可恢复的旧包、PVE 快照及服务一致性备份。缺一项时安装不可用。不在路由器保存 GitHub 写入凭据。不自动上传任何运行数据。需要适配各项目版本格式、LuCI ACL 和恢复流程，开发此页面前需另行确认。
+[Actions 52458189353](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/52458189353) 在提交 c462b7b49680dd09b6ad7d472c9001ea718da522 运行。后续提交只整理记录及工作流，取消历史归档复验入口，KVM 只接收同次运行产物，并自动输出 ASU 预检。
 
-## 本次验收
-
-- 原 [52190713580](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/52190713580) 对 OpenClash 核心调用二进制 compare 时返回 HTTP 422。现在从新提交向前沿真实父链查找，最多读取 500 条记录，不完整或分叉则中止。原 Git blob 和归档摘要检查保留。已直接复核 b39bb7f4 到 53a0e9a7 的祖先关系。
-- [首次复验](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/52263186249)暴露 weekly.py 自复制候选索引和空测试根未经初始化两个问题。分别跳过同一路径的复制、先创建空数据库再模拟；清单完整性仍强制验证。
-- [完整 SDK 及发现](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/52263675385) 对应 1bc108ba22eb5496ba104d534b4905cd0ecf5204。13 个 APK、7 份官方索引验签通过，105 个包的依赖模拟通过。四个合成包实际完成两版安装、约束收敛和冲突拒绝。[测试归档](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/52263675385/artifacts/18037453643) 的 GitHub ZIP 摘要为 40789799ee19eec355c996e726362c6fb170fb90d5dc12e46bf8341c536b0a00。
-- [统一检测及 26 项测试](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/runs/52263853446)对应 5ab025f，未重编 SDK。页面样例为本次本地抓取并验证的清单，非生产记录。任务没有启用安装、生产签名、Pages 或任何第三方索引发布功能。
-- 尚未验收真实 13 包的完整安装事务、服务重启、数据恢复、原名到独立名的跨代回退或正式定时触发。原固件工作流需合入修复后才能使用新逻辑。不能直接将这些测试包用于路由器。
+- [12 个候选 APK](versions.json) 归档 SHA256 为 4ab370468834e6cdc8e747414091e642d7e23c1d997d470781e6661af3f89da0。另有 luci-app-upstream 1.0.0-r1 随 KVM 证据归档，后者的 SHA256 为 3bda3148bf73a1f02feb9820ed7ce0c63b0189b91ca78e794a5be4c7f49594b3。均为测试用途。
+- [KVM 记录](guest.json) 使用公开 4.3 基线的临时副本。原有 Lucky 核心已经匹配，检查前后摘要不变。OpenList 保留合成 SQLite 数据库及测试用户和两条存储记录。旧 OpenClash 卸载可能改变 include，先确认无其他防火墙差异后恢复测试机基线，再检查摘要。保留原核心，独立执行 Alpha 探测。关机未见 METASYNC 段错误。
+- [安装前](install.png) · [回滚入口](rollback.png) · [迁移后](updated.png) · [增强界面](luci.png)。浏览器实际点击安装、确认和回滚，旧包由官方签名索引校验。独立测试篡改套件后安装被拒绝。未覆盖所有操作中断，未使用生产数据。
+- 备份检查涵盖 sysupgrade -l 和停止 OpenList、Lucky 后执行 sysupgrade -b，提取到独立目录后验证配置、合成 Lucky 文件及 SQLite 完整性。未将整套系统刷入另一镜像，未确认真实数据库跨版本迁移或恢复后自动重装。
