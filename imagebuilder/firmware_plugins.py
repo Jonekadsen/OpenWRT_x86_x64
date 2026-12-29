@@ -6,7 +6,7 @@ import json, shutil, os
 REPLACE = {n:'upstream-'+n for n in NAMES}
 SETS = {'upstream-set-'+s for s in ('openlist','lucky','adguardhome')}
 REQUIRED = set(REPLACE.values()) | SETS | {'luci-app-upstream'}
-EXTRAS = REQUIRED | {'f2fsck','losetup'}
+EXTRAS = SETS | {'f2fsck','losetup','luci-app-upstream',REPLACE['luci-i18n-adguardhome-zh-cn']}
 
 def prepare(b,work):
     code=b.HERE/'upstreams'

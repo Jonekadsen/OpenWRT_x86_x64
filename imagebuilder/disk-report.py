@@ -4,6 +4,7 @@ import re
 import sys
 from pathlib import Path
 from build import checksum, fail_unless
+from firmware_plugins import EXTRAS, REQUIRED, REPLACE
 
 def report(folder):
     def read(name):
@@ -44,8 +45,11 @@ def report(folder):
             fail_unless(needed <= checks.keys() and set(checks.values())=={'pass'},'SATA '+stage)
             groups['sata-'+stage]=checks
     audit = read('apk-audit')
-    sizes = {p:audit[p]['size'] for p in ('f2fsck','losetup')}
-    fail_unless(set(read('pve-diff')['added']) == sizes.keys() and not read('pve-diff')['missing'],
+    fail_unless(REQUIRED <= audit.keys() and not audit.keys() & REPLACE.keys(),
+                'Missing or conflicting upstream suite')
+    sizes = {p:audit[p]['size'] for p in sorted(EXTRAS)}
+    fail_unless(set(read('pve-diff')['added']) == sizes.keys() and not read('pve-diff')['missing']
+                and not read('pve-diff')['returned'],
                 'Unexpected package changes')
 
     rows = []
