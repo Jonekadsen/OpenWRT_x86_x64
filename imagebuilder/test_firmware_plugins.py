@@ -1,6 +1,6 @@
 import json, tempfile, unittest
 from pathlib import Path
-from firmware_plugins import REPLACE, REQUIRED
+from firmware_plugins import REPLACE, REQUIRED, EXTRAS
 from pve_metrics import audit
 
 class ImagePackages(unittest.TestCase):
@@ -10,7 +10,11 @@ class ImagePackages(unittest.TestCase):
         current.update(dict.fromkeys(REQUIRED,'1'))
         with tempfile.TemporaryDirectory() as tmp:
             out=Path(tmp)
+            current.update(f2fsck='1',losetup='1')
             audit(out,current,baseline)
+            delta=json.loads((out/'pve-diff.json').read_text())
+            self.assertEqual(set(delta['added']),EXTRAS)
+            self.assertEqual(len(EXTRAS),7)
             for name in REQUIRED:
                 with self.assertRaises(ValueError):
                     audit(out,{k:v for k,v in current.items() if k!=name},baseline)
