@@ -1,0 +1,1 @@
+{"luci-app-upstream":{"description":"官方更新检查与已审核的本地事务","read":{"ubus":{"upstream":["status"]}},"write":{"ubus":{"upstream":["refresh","install","rollback"]}}}}

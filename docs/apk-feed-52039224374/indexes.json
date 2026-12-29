@@ -1,0 +1,10 @@
+{
+  "feed/packages.adb": "e2a7bc2ec601e2dab752c7cc5e3c9338814fe24ccc01ecfa83ea5693d9a77d75",
+  "mirror/targets/x86/64/packages/packages.adb": "0c614677556de62e9048104c5b8af80d26dbf56bb5757a1bbb6b36b418b2076f",
+  "mirror/packages/x86_64/base/packages.adb": "28c7b1bb4b815d13301690e052e19c321501edc5df5ed248f27de4c8b1960089",
+  "mirror/targets/x86/64/kmods/6.12.103-1-0413601b1c3f0490e17f340fe09229ea/packages.adb": "fdf15e76179c2077cd77ef9a2e84210f37c9773144e4f2b7c07db25e9810c127",
+  "mirror/packages/x86_64/luci/packages.adb": "599eeb626c7c1b4105feddf698420a3bbd5a487213a30c7863119b193e7c60ce",
+  "mirror/packages/x86_64/packages/packages.adb": "3448ae4e9890f0163c00e76d0e5809ac82c2ec1a1e93310d4012bef7ce0e9490",
+  "mirror/packages/x86_64/routing/packages.adb": "51654a78229882a2f9ea9b339068b770d2099532dbff2a270170c8cf6292de7c",
+  "mirror/packages/x86_64/telephony/packages.adb": "c5fba92df864107d904f742747e0d46f9b37b98905e925ce794099f90e000dd8"
+}

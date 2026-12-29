@@ -25,8 +25,8 @@ def fetch(url):
 
 
 def plugins():
-    for repo in ['vernesong/OpenClash','gdy666/luci-app-lucky','OpenListTeam/OpenList',
-                 'OpenListTeam/OpenList-OpenWRT','OpenListTeam/luci-app-openlist','MetaCubeX/mihomo']:
+    for repo in ['OpenListTeam/OpenList',
+                 'OpenListTeam/OpenList-OpenWRT']:
         try:
             api = 'https://api.github.com/repos/' + repo
             releases = json.loads(fetch(api + '/releases?per_page=30'))
@@ -40,6 +40,7 @@ def plugins():
                         if a['name'].endswith('.apk') or 'x86_64' in a['name'] or 'linux-amd64-compatible-' in a['name']]}
         except Exception as error:
             errors.append(str(error))
+    report['gdy666/luci-app-lucky']={'head':json.loads(fetch('https://api.github.com/repos/gdy666/luci-app-lucky/commits?per_page=1'))[0]['sha']}
     site = fetch('https://release.66666.host/')
     versions = re.findall(r'href="[.]/(v[0-9]+[.][0-9]+[.][0-9]+[A-Za-z0-9.-]*)/"', site)
     fail_unless(versions, 'Lucky release listing changed')
@@ -116,6 +117,7 @@ if mode == 'plugins':
         fail_unless(re.fullmatch(r'v\d+\.\d+\.\d+', value), 'Invalid release tag')
         return tuple(map(int, value[1:].split('.')))
     candidate = copy.deepcopy(PLUGINS)
+    candidate['openclash'].pop('reviewed_release', None)
     dev = report['openclash-dev']
     minimum = candidate['openclash']['minimum']
     if version('v'+dev['version']) > version('v'+minimum['luci-app-openclash']):
@@ -124,7 +126,7 @@ if mode == 'plugins':
             archive = download(source,Path(tmp)/'source.tar.gz')
             candidate['openclash']['source'] = [source,checksum(archive)]
             minimum['luci-app-openclash'] = dev['version']
-    # Developer in OpenClash follows core/dev/meta, independently of MetaCubeX stable.
+    # Only the amd64-v3 Alpha line from core/dev/meta is permitted.
     api = 'https://api.github.com/repos/vernesong/OpenClash'
     sha = json.loads(fetch(api+'/commits/core'))['sha']
     fail_unless(re.fullmatch('[0-9a-f]{40}', sha), 'Invalid core commit')
@@ -136,14 +138,40 @@ if mode == 'plugins':
     fail_unless(re.fullmatch('alpha-g[0-9a-f]+',tag), 'Unexpected Developer version')
     report['openclash-developer'] = {'version':tag, 'commit':sha}
     if sha != old:
-        comparison = json.loads(fetch(f'{api}/compare/{old}...{sha}'))
-        fail_unless(comparison['status']=='ahead', 'Core history diverged, review required')
+        import core_history
+        core_history.check(api,old,sha,fetch)
     url = root+sha+'/'+asset
     blob = json.loads(fetch(f'{api}/contents/{asset}?ref={sha}'))['sha']
     with tempfile.TemporaryDirectory() as tmp:
         archive = download(url,Path(tmp)/'developer.tar.gz')
         fail_unless(run('git','hash-object',archive,capture=True).strip()==blob, 'Developer blob mismatch')
         digest = checksum(archive)
+        import tarfile,hashlib
+        with tarfile.open(archive,'r:gz') as tar:
+            member=tar.getmember('clash')
+            fail_unless(member.isfile() and member.size < 160*1024*1024,'Unexpected core format')
+            binary=tar.extractfile(member).read()
+        fail_unless(binary[:6]==b'\x7fELF\x02\x01' and binary[18:20]==b'\x3e\x00'
+                    ,'Alpha ELF architecture mismatch')
+        packed=binary
+        if b'UPX!' in binary[:1024]:
+            # Inspect an unpacked copy, never execute the upstream program.
+            tool=download('https://github.com/upx/upx/releases/download/v5.3.1/upx-5.3.1-amd64_linux.tar.xz',
+                Path(tmp)/'upx.tar.xz','a559745c9de96101f77cab4a71c396556181b748fcade73e51cc5a6268dcecad')
+            exe=Path(tmp)/'upx'
+            with tarfile.open(tool) as t:
+                exe.write_bytes(t.extractfile('upx-5.3.1-amd64_linux/upx').read())
+            exe.chmod(0o700)
+            path=Path(tmp)/'core'
+            path.write_bytes(binary)
+            run(exe,'-d',path)
+            binary=path.read_bytes()
+        commit=json.loads(fetch('https://api.github.com/repos/MetaCubeX/mihomo/commits/'+tag[7:]))['sha']
+        fail_unless(tag.encode() in binary and re.fullmatch('[a-f0-9]{40}',commit)
+                    and commit.startswith(tag[7:]), 'Alpha commit mismatch')
+        report['openclash-developer']['upstream_commit']=commit
+        report['openclash-developer'].update(archive_sha256=digest,elf_sha256=hashlib.sha256(packed).hexdigest(),
+            arch='linux-amd64-v3',blob=blob)
     if tag == current['version']:
         fail_unless(digest == current['archive'][1], 'Same Developer version changed, review required')
     else:

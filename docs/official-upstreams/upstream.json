@@ -1,0 +1,32 @@
+{
+  "OpenListTeam/OpenList": {
+    "stable": "v4.2.10",
+    "url": "https://github.com/OpenListTeam/OpenList/releases/tag/v4.2.10"
+  },
+  "OpenListTeam/OpenList-OpenWRT": {
+    "stable": "v4.2.10",
+    "url": "https://github.com/OpenListTeam/OpenList-OpenWRT/releases/tag/v4.2.10"
+  },
+  "MinimaxFlora/luci-app-adguardhome": {
+    "stable": "v1.1.3",
+    "url": "https://github.com/MinimaxFlora/luci-app-adguardhome/releases/tag/v1.1.3"
+  },
+  "Lucky-site": {
+    "beta": "v3.10.0beta",
+    "stable": "v3.8.1",
+    "selected": "v3.10.0beta"
+  },
+  "OpenClash-dev": {
+    "sha": "28c9c7e1ef8ffeeb35522a295ba36cd848e285da",
+    "version": "0.48.027"
+  },
+  "alpha": {
+    "version": "alpha-g13b484b",
+    "commit": "10649bf295013b4d219276962ebb8a900678de6d",
+    "upstream_commit": "13b484b7afd74687bef75bd71caa6b384d6f90e8",
+    "archive_sha256": "19ef7dca9bef9731d16d47ade993d97a6547841ed41879626ceb7cb93b2d1d9a",
+    "elf_sha256": "65e523abbed7a80d4d4e663d1ffc04f0cc3f897af98cba62edcbfa46b53003fa",
+    "arch": "linux-amd64-v3",
+    "blob": "ed98591c63726f13a567f3aa56b2ac7d0fa7cf3f"
+  }
+}

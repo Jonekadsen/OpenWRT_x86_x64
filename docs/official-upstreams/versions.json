@@ -1,0 +1,14 @@
+{
+  "lucky": "3.10.0-r1",
+  "upstream-luci-app-adguardhome": "1.1.3-r3",
+  "upstream-luci-app-lucky": "3.0.0-r31",
+  "upstream-luci-app-openclash": "0.48.027",
+  "upstream-luci-app-openlist": "4.2.4-r1",
+  "upstream-luci-i18n-adguardhome-zh-cn": "1.1.3-r3",
+  "upstream-luci-i18n-lucky-zh-cn": "0.261212.78587",
+  "upstream-luci-i18n-openlist-zh-cn": "0.261119.12481",
+  "upstream-openlist": "4.2.10-r1",
+  "upstream-set-openlist": "4.2.10-r1",
+  "upstream-set-lucky": "3.10.0-r1",
+  "upstream-set-adguardhome": "1.1.3-r3"
+}

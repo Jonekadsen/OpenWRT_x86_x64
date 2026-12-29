@@ -17,6 +17,10 @@ class WeeklyTests(unittest.TestCase):
                 def detect(cmd, check):
                     self.assertTrue(check)
                     if change:
+                        if cmd[-1] == "release":
+                            import gzip
+                            inventory = weekly.ROOT / weekly.LOCKS[2]
+                            (out / inventory.name).write_bytes(gzip.compress(gzip.decompress(inventory.read_bytes()) + b" "))
                         lock = cmd[-1] + '-lock.json'
                         data = weekly.read(weekly.ROOT / lock)
                         data['test'] = True

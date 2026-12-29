@@ -1,0 +1,9 @@
+{
+  "origin": "用户此前提供的版本记录，非实时采集，不作为安装授权",
+  "apk": {
+    "openlist":"4.2.10-r1","luci-app-openlist":"4.2.4-r1","luci-i18n-openlist-zh-cn":"0.261119.12481",
+    "lucky":"3.10.0-r1","luci-app-lucky":"3.0.0-r31","luci-i18n-lucky-zh-cn":"0.261104.04254",
+    "luci-app-openclash":"0.48.026","adguardhome":"1.0.1-r1","luci-app-adguardhome":"26.298.29275~c84adb9","netdata":"1.38.1-r4"
+  },
+  "runtime":{"openlist":"4.2.10","openlist-web":"4.2.10","lucky":"3.10.0","mihomo":"alpha-eaaec36"}
+}

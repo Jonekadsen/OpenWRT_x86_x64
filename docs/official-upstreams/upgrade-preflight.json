@@ -1,0 +1,44 @@
+{
+  "target": "25.12.2",
+  "kernel": "6.12.103~0413601b1c3f0490e17f340fe09229ea-r1",
+  "missing_from_distribution": [
+    "luci-app-upstream",
+    "lucky",
+    "upstream-luci-app-adguardhome",
+    "upstream-luci-app-lucky",
+    "upstream-luci-app-openclash",
+    "upstream-luci-app-openlist",
+    "upstream-luci-i18n-adguardhome-zh-cn",
+    "upstream-luci-i18n-lucky-zh-cn",
+    "upstream-luci-i18n-openlist-zh-cn",
+    "upstream-openlist",
+    "upstream-set-adguardhome",
+    "upstream-set-lucky",
+    "upstream-set-openlist"
+  ],
+  "netdata": "1.38.1-r3",
+  "netdata_required": "1.38.1-r4",
+  "adguardhome": "1.0.3-r1",
+  "required_world": [
+    "adguardhome",
+    "luci-app-upstream",
+    "lucky",
+    "netdata",
+    "upstream-luci-app-openclash",
+    "upstream-set-adguardhome",
+    "upstream-set-lucky",
+    "upstream-set-openlist"
+  ],
+  "remove_from_imagebuilder_selection": [
+    "luci-app-adguardhome",
+    "luci-app-lucky",
+    "luci-app-openclash",
+    "luci-app-openlist",
+    "luci-i18n-adguardhome-zh-cn",
+    "luci-i18n-lucky-zh-cn",
+    "luci-i18n-openlist-zh-cn",
+    "openlist"
+  ],
+  "public_asu": "BLOCKED",
+  "imagebuilder": "REQUIRES_VERIFIED_LOCAL_APKS"
+}

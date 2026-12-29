@@ -1,0 +1,7 @@
+kernel=6.12.103~0413601b1c3f0490e17f340fe09229ea-r1
+luci-app-netdata
+pve-luci-app-openclash
+pve-netdata
+pve-set-adguardhome
+pve-set-lucky
+pve-set-openlist

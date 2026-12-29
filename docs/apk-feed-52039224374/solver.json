@@ -1,0 +1,23 @@
+{
+  "version": "apk-tools 3.0.5, compiled for x86_64.",
+  "tag": "sample-4.2.4 noarch {sample} () [installed]",
+  "tag_removed": "(1/1) Upgrading sample (4.2.4 -> 26.298.29275)\nOK: 1 B in 1 packages",
+  "tag_removed_list": "sample-26.298.29275 noarch {sample} () [upgradable from: sample-4.2.4]",
+  "update": "[/tmp/tmp9giv9ap6/official/packages.adb]\n [/tmp/tmp9giv9ap6/custom/packages.adb]\nOK: 8 distinct packages available",
+  "conflict": "ERROR: unable to select packages:\n  sample-26.298.29275:\n    breaks: pve-sample-1[!sample]\n    satisfies: world[sample]",
+  "available": "pve-sample-2 noarch {pve-sample} () [upgradable from: pve-sample-1]\npve-ui-2 noarch {pve-ui} () [upgradable from: pve-ui-1]\npve-zh-2 noarch {pve-zh} () [upgradable from: pve-zh-1]",
+  "installed": "dashboard-1 noarch {dashboard} () [installed]\npve-netdata-1.38.1-r4 noarch {pve-netdata} () [installed]\npve-sample-2 noarch {pve-sample} () [installed]\npve-ui-2 noarch {pve-ui} () [installed]\npve-zh-2 noarch {pve-zh} () [installed]",
+  "offline": "OK: 5 B in 5 packages",
+  "rollback": "dashboard-1 noarch {dashboard} () [installed]\npve-netdata-1.38.1-r4 noarch {pve-netdata} () [installed]\npve-sample-1 noarch {pve-sample} () [installed]\npve-ui-1 noarch {pve-ui} () [installed]\npve-zh-1 noarch {pve-zh} () [installed]",
+  "world": [
+    "dashboard",
+    "localtest",
+    "pve-netdata",
+    "pve-sample",
+    "pve-ui",
+    "pve-zh"
+  ],
+  "http": "[http://127.0.0.1:46375/packages.adb]\nOK: 6 distinct packages available",
+  "http_updates": "pve-sample-2 noarch {pve-sample} () [upgradable from: pve-sample-1]\npve-ui-2 noarch {pve-ui} () [upgradable from: pve-ui-1]\npve-zh-2 noarch {pve-zh} () [upgradable from: pve-zh-1]",
+  "tamper": "rejected"
+}
