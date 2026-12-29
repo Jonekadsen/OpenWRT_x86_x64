@@ -1,85 +1,38 @@
-name: Official upstream audit
-on:
-  workflow_dispatch:
-    inputs:
-      sdk:
-        type: boolean
-        description: 单独重建经审核的兼容 APK
-        default: false
-  schedule:
-    - cron: '21 20 * * 5'
-  push:
-    branches: [maintenance/official-upstreams]
-    paths: ['imagebuilder/upstreams/**', 'imagebuilder/core_history.py', 'imagebuilder/discover.py', '.github/workflows/official-upstreams.yml']
+name: Upload verified images 52522374222
+on: workflow_dispatch
 permissions:
-  contents: read
+  actions: read
+  contents: write
 jobs:
-  discover:
-    runs-on: ubuntu-24.04
-    env:
-      OUTPUT: ${{ github.workspace }}/report
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - run: python3 imagebuilder/weekly.py weekly
-      - run: python3 imagebuilder/upstreams/watch.py report/upstream.json
-      - run: python3 imagebuilder/upstreams/status.py report
-      - run: python3 -B -m unittest discover -s imagebuilder
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: detection
-          path: report/
-  sdk:
-    if: inputs.sdk || (github.event_name == 'push' && contains(github.event.head_commit.message, '[sdk]'))
+  upload:
+    if: github.ref == 'refs/heads/test/publish-52522374222'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential gawk gettext libncurses-dev libssl-dev libzstd-dev python3-setuptools rsync unzip zlib1g-dev file wget curl zstd xz-utils jq
-          python3 -Bu imagebuilder/upstreams/candidate.py "$RUNNER_TEMP/candidate"
-          bash imagebuilder/upstreams/test-local.sh "$RUNNER_TEMP/candidate/ib/staging_dir/host/bin/apk"
-          python3 -Bu imagebuilder/upstreams/check.py "$RUNNER_TEMP/candidate"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: isolated-test-only
-          path: |
-            ${{ runner.temp }}/candidate/packages/
-            ${{ runner.temp }}/candidate/reports/
-          retention-days: 14
-  guest:
-    needs: [discover, sdk]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: isolated-test-only
-          path: candidate
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: detection
-          path: candidate/detection
-      - name: 在只读基线的临时副本中测试
+          github-token: ${{ github.token }}
+          run-id: 52522374222
+          name: immortalwrt-25.12.2-x86-64-rootfs-1024
+          path: firmware
+      - name: 核验固定镜像并上传至指定草稿
+        working-directory: firmware
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          sudo apt-get update
-          python3 -B imagebuilder/upstreams/compat.py candidate/detection candidate/reports/versions.json > candidate/reports/upgrade-preflight.json
-          sudo apt-get install -y fonts-noto-cjk python3-pexpect python3-venv qemu-system-x86 ovmf qemu-utils zstd
-          sudo usermod -aG kvm "$USER"
-          python3 -m venv "$RUNNER_TEMP/web" --system-site-packages
-          "$RUNNER_TEMP/web/bin/pip" install playwright==1.52.0
-          sg kvm -c '"$RUNNER_TEMP/web/bin/python" -Bu imagebuilder/upstreams/guest.py candidate'
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: guest-evidence
-          path: candidate/reports/
-          retention-days: 14
+          set -euo pipefail
+          export GH_REPO="$GITHUB_REPOSITORY"
+          tag=2026年12月29日
+          ref=8f5ee8cabe9f9f5160c42391b9dc56cdf1d3b165
+          base=immortalwrt-25.12.2-x86-64-generic-squashfs-combined-efi
+          img=53d1c9f1a7caa33fb44eb364a2bc62a26c110a152c1f3195b21de8da68203a05
+          qcow=0b316db96a434f72ce977d889d3d6be91cb98309ce804973ba2362a093acb310
+          sha256sum --quiet -c SHA256SUMS
+          echo "$img  $base.img.gz" | sha256sum -c
+          echo "$qcow  $base.qcow2" | sha256sum -c
+          test "$(jq -r .commit build-info.json)" = "$ref"
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)" = "$ref"
+          api="repos/$GH_REPO/releases/502576546"
+          gh api "$api" | jq -e --arg tag "$tag" '.draft and .tag_name==$tag and .name==$tag and (.assets|length)==0'
+          gh release upload "$tag" "$base.img.gz" --repo "$GH_REPO"
+          gh release upload "$tag" "$base.qcow2" --repo "$GH_REPO"
+          gh api "$api" | jq -e --arg img "sha256:$img" --arg qcow "sha256:$qcow" '.draft and ([.assets[].digest]|sort)==([$img,$qcow]|sort)'
