@@ -209,9 +209,10 @@ def publish(repo):
     static = read(folder / 'pve-static.json')
     require(static['img_sha256'] == sha and not static['uncovered'], 'PVE audit mismatch')
     review = read(folder / 'pve-diff.json')
-    require(set(review['added']) <= {'f2fsck', 'losetup'} and not review['missing'] and not review['returned'], 'Review PVE package changes')
+    import firmware_plugins as fw
+    require(set(review['added']) <= fw.EXTRAS and not review['missing'] and not review['returned'], 'Review PVE package changes')
     lucky=read(folder/'plugins-lock.json')['lucky']
-    beta=lucky_policy(lucky,[v for v in read(folder/'plugins.json') if 'lucky' in v['name']],static)
+    beta=lucky_policy(lucky,read(folder/'lucky-inputs.json'),static)
     validate_inventory(folder)
     qcow = folder / (image.name.removesuffix('.img.gz') + '.qcow2')
     require(qcow.name == info['qemu_image'] and digest(qcow) == trace['images']['qemu_image'],

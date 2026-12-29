@@ -30,7 +30,7 @@ check IPv6前缀 sh -c 'ubus call network.interface dump | jsonfilter -e "@.inte
 check 防火墙 nft list table inet fw4
 check TUN test -c /dev/net/tun
 if command -v apk >/dev/null; then
-    for pkg in luci-i18n-attendedsysupgrade-zh-cn luci-app-openclash lucky openlist frps samba4-server netdata coremark luci-app-ramfree luci-app-autoreboot dnsmasq-full qemu-ga; do
+    for pkg in luci-i18n-attendedsysupgrade-zh-cn upstream-luci-app-openclash lucky upstream-openlist luci-app-upstream upstream-set-adguardhome upstream-set-lucky upstream-set-openlist frps samba4-server netdata coremark luci-app-ramfree luci-app-autoreboot dnsmasq-full qemu-ga; do
         check "$pkg" apk info -e "$pkg"
     done
     for pkg in luci-app-advanced-reboot luci-i18n-advanced-reboot-zh-cn haproxy ddns-scripts luci-app-homeproxy luci-app-passwall containerd modemmanager luci-proto-modemmanager wireguard-tools kmod-wireguard luci-proto-wireguard unetd; do

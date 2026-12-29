@@ -119,7 +119,7 @@ def check_upgraded_guest(console, results):
                'grep -Fq "/bin/true # pve-test" /etc/crontabs/root')
     QEMU.module_checks(console, results)
     QEMU.check(console, results, 'Core services in the upgraded APK database',
-               'for pkg in luci-app-openclash lucky openlist frps; do apk info -e "$pkg" || exit 1; done')
+               'for pkg in upstream-luci-app-openclash lucky upstream-openlist luci-app-upstream upstream-set-adguardhome upstream-set-lucky upstream-set-openlist frps; do apk info -e "$pkg" || exit 1; done')
 
 
 def main():

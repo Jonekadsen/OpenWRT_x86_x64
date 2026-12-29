@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 import argparse
+import firmware_plugins as fw
+import sys
 import concurrent.futures
 import hashlib
 import json
@@ -116,7 +118,11 @@ def install_plugins(work, ib, apk, output, force_sdk, *, standalone=False):
                 shutil.copyfile(lucky_keys / 'lucky-apk-public.pem', keys / 'lucky-apk-public.pem')
 
     openlist = PLUGINS['openlist']
-    if 'openlist' not in force_sdk:
+    if not standalone:
+        fw.prepare(sys.modules[__name__],work)
+        os.environ['PUBLISHER_LUCKY']='1' if signed else '0'
+        sdk_groups.add('lucky')
+    if standalone and 'openlist' not in force_sdk:
         url, digest = openlist['release_bundle']
         bundle = download(url, incoming / 'openlist-release.tar.gz', digest)
         with tempfile.TemporaryDirectory(dir=work) as staging:
@@ -179,6 +185,7 @@ def install_plugins(work, ib, apk, output, force_sdk, *, standalone=False):
             allowed['luci-i18n-openlist-zh-cn'] = ('openlist', None)
         for package in sorted((work / 'sdk-apks').glob('*.apk')):
             name = apk_metadata(apk, keys, package)[0]['name']
+            if not standalone and 'adguardhome' in name: continue
             if name == 'netdata':
                 signed.append(add_apk(apk, sdk_keys, package, name, '1.38.1-r4', ib/'packages',
                                       'Signed SDK, release feed admin/netdata + netdata-loop.patch '+checksum(HERE/'netdata-loop.patch')))
@@ -191,12 +198,16 @@ def install_plugins(work, ib, apk, output, force_sdk, *, standalone=False):
     if standalone:
         needed.discard('lucky')  # checked independently against publisher signature and ELF digest
     fail_unless(needed <= installed.keys(), f'Missing plugin packages: {sorted(needed - installed.keys())}')
+    if not standalone:
+        fw.assemble(sys.modules[__name__],work,ib,apk,output,signed)
+        installed={p['name']:p['version'] for p in signed}
     (output / 'plugins.json').write_text(json.dumps(signed, indent=2) + '\n')
     return installed
 
 
 def resolve_packages(ib, output, profile, installed):
     world = set((HERE / 'pve/world').read_text().split())
+    world={fw.REPLACE.get(n,n) for n in world}
     removed = set((HERE / 'pve/removed').read_text().split())
     fail_unless(all(PACKAGE_NAME.fullmatch(x) for x in world | removed), 'Invalid PVE package')
     make_info = run('make', '-s', 'info', cwd=ib, capture=True)
