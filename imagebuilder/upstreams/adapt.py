@@ -8,7 +8,7 @@ def adapt(src, dst):
     dst.mkdir()
     mk = (src/'Makefile').read_text()
     assert 'PKG_RELEASE:=1' in mk
-    mk = mk.replace('PKG_RELEASE:=1','PKG_RELEASE:=2')
+    mk = mk.replace('PKG_RELEASE:=1','PKG_RELEASE:=3')
     assert 'PKG_VERSION:=1.1.3' in mk and 'rm -rf /etc/AdGuardHome/' in mk
     mk = mk.split('define Package/')[0].replace('+ca-bundle +curl', '+adguardhome +luci-base')
     (dst/'Makefile').write_text(mk+'include $(TOPDIR)/feeds/luci/luci.mk\n# call BuildPackage - OpenWrt buildroot signature\n')
@@ -23,8 +23,6 @@ def adapt(src, dst):
         a=js.index(start)
         return js[a:js.index(end,a)]
     form=section('render: function(info)', 'function buildStatus').replace("form.Map('AdGuardHome'", "form.Map('adguardhome'")
-    form=form.replace("_('Free and open source, powerful network-wide ads & trackers blocking DNS server.')",
-                      "'使用系统原生服务和配置目录。此页面不接管 DNS，也不下载核心。'")
     form+=section('var sStatus =', "s.tab('core'").replace("'AdGuardHome', 'AdGuardHome'", "'config', 'adguardhome'")
     form+=section("o = s.taboption('basic', form.Flag, 'enabled'", "o = s.taboption('basic', form.Flag, 'waitonboot'")
     js="""'use strict';
@@ -45,11 +43,10 @@ return view.extend({
             }).catch(function() { dom.content(statusP, _('Unknown')); });
         };
         poll.add(refresh, 5);
-        o = s.taboption('basic', form.Flag, 'verbose', '详细日志');
+        o = s.taboption('basic', form.Flag, 'verbose', _('Verbose logging'));
         o.rmempty = false;
-        var labels={config_file:'配置文件',work_dir:'工作目录',user:'运行用户',group:'用户组'};
-        Object.keys(labels).forEach(function(k) {
-            s.taboption('basic', form.DummyValue, k, labels[k]);
+        ['config_file', 'work_dir', 'user', 'group'].forEach(function(k) {
+            s.taboption('basic', form.DummyValue, k, k);
         });
         return m.render().then(function(node) { refresh(); return node; });
     }
