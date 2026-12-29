@@ -21,6 +21,13 @@ def cycle(console, checks, resets):
         console.sendline('')
         console.expect(r'root@[^:\r\n]+:[^\r\n]*# ', timeout=60)
         label = 'cold' if index == 0 else f'warm {index}'
+        # The bridge can be up before procd starts the management services.
+        qemu.check(console, checks, label+' services',
+                   'for i in $(seq 1 50); do pidof uhttpd && pidof dnsmasq && pidof dropbear && exit 0; '
+                   'sleep 1; done; ubus call service list | grep running; exit 1')
+        if checks.pop(label+' services') != 'pass':
+            checks[label]='fail (services not ready)'
+            raise ValueError('Management services failed to start')
         qemu.check(console, checks, label,
                    'for i in $(seq 1 25); do test -d /sys/firmware/efi && test "$(readlink /overlay/.fs_state)" = 2 && '
                    f'grep -q " /rom squashfs " /proc/mounts && test "$(uname -r)" = {RELEASE["kernel"].split("~")[0]} && '

@@ -23,9 +23,9 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/web" --system-site-packages
           "$RUNNER_TEMP/web/bin/pip" install playwright==1.52.0
           sudo usermod -aG kvm "$USER"
-          sg kvm -c '"$RUNNER_TEMP/web/bin/python" imagebuilder/luci_zh.py firmware'
+          sg kvm -c 'SERIAL_TCG=true "$RUNNER_TEMP/web/bin/python" imagebuilder/reboot.py firmware'
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: views
-          path: firmware/luci-zh*
+          name: serial-reboot
+          path: firmware/reboot*
