@@ -16,3 +16,16 @@ class DailyGuard(unittest.TestCase):
                 dict(head_branch='other'), dict(event='push')]:
             with self.subTest(change=change):
                 self.assertFalse(completed([dict(record, **change)], '43', day))
+
+    def test_stale_list(self):
+        from daily_guard import should_run
+        day = '2026-12-30'
+        record = dict(id=42, created_at=day+'T00:27:00Z', conclusion=None,
+                      event='schedule', head_branch='main', status='in_progress')
+        for result in ('success', 'failure'):
+            def fetch(url):
+                if url.endswith('/runs/42'):
+                    return dict(record, conclusion=result)
+                self.assertNotIn('status=success', url)
+                return {'workflow_runs': [record]}
+            self.assertEqual(should_run('x/y', '43', day, fetch), result != 'success')
