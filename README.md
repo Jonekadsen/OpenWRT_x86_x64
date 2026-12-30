@@ -3,7 +3,7 @@
   <p><strong>面向 x86 软路由与虚拟机的中文固件</strong> · 官方 ImageBuilder + SDK · 每日按需更新</p>
 
 [![最新发布](https://img.shields.io/github/v/release/Jonekadsen/OpenWRT_x86_x64?label=Release&color=0f9386&style=flat-square)](https://github.com/Jonekadsen/OpenWRT_x86_x64/releases/latest)
-[![自动检查](https://img.shields.io/github/actions/workflow/status/Jonekadsen/OpenWRT_x86_x64/immortalwrt-imagebuilder.yml?branch=main&label=Actions&style=flat-square)](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/workflows/immortalwrt-imagebuilder.yml)
+[![自动检查](https://img.shields.io/github/actions/workflow/status/Jonekadsen/OpenWRT_x86_x64/daily-monitor.yml?branch=main&label=Actions&style=flat-square)](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/workflows/daily-monitor.yml)
 [![下载次数](https://img.shields.io/github/downloads/Jonekadsen/OpenWRT_x86_x64/total?label=Downloads&color=5866c5&style=flat-square)](https://github.com/Jonekadsen/OpenWRT_x86_x64/releases)
 
 **[📥 下载最新固件](https://github.com/Jonekadsen/OpenWRT_x86_x64/releases/latest)　·　[迁移与回滚](imagebuilder/MIGRATION.md)　·　[只读验收](imagebuilder/accept.sh)　·　[构建记录](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions)**
@@ -70,9 +70,11 @@ Release 只上传 IMG.GZ 和 QCOW2。完整验收报告、软件包清单、迁�
 
 ## 每日更新如何运行
 
-**每天北京时间 08:17（UTC 00:17）**，GitHub Actions 计划检查官方 25.12 系列、签名软件源和插件。无适用更新时跳过构建与发布。
+**每天北京时间 08:17（UTC 00:17）**，[每日固件更新检测](https://github.com/Jonekadsen/OpenWRT_x86_x64/actions/workflows/daily-monitor.yml) 计划检查官方 25.12 系列、签名软件源和插件。无适用更新时跳过构建与发布。
 
-有更新时，工作流合并候选锁，执行 SDK 和 ImageBuilder 构建。签名、依赖、软件包清单、QEMU 启动和原版升级测试通过后，才会从 `main` 发布两份镜像。发行版固定 25.12.2，新发行版单独审核。
+北京时间 **09:37** 再检查一次运行记录。两次任务串行，按 UTC 日期去重，主检查漏跑或失败时补检，成功后跳过。GitHub 可能延迟或遗漏定时事件。手动运行每日检测也会去重，需要重新扫描时可使用下方 ImageBuilder 的 `daily` 入口。
+
+有更新时，检测工作流调用 ImageBuilder 工作流，复用同一次运行的候选锁，在检测记录下展开 `firmware` 查看构建和发布步骤。随后执行 SDK 和 ImageBuilder 构建。签名、依赖、软件包清单、QEMU 启动和原版升级测试通过后，才会从 `main` 发布两份镜像。发行版固定 25.12.2，新发行版单独审核。
 
 OpenClash 仅跟踪 Dev 插件目录（包含同版本代码变动），Mihomo 仅跟踪 amd64-v3 Alpha。OpenList 使用官方核心与 OpenWRT Release 配方，核对 Web 版本。MinimaxFlora 只更新适配界面和中文包。Lucky 同时记录 Beta 和正式版，仅已审核的 3.10.0 Beta 可以发布，后续正式版需验签。AdGuard Home 核心与 Netdata 仅使用签名的 ImmortalWrt 索引，Netdata 新版必须通过服务启停和关机回归。无关索引变化不单独触发固件编译。
 
