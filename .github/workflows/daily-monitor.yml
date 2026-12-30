@@ -1,0 +1,47 @@
+name: 每日固件更新检测
+on:
+  schedule:
+    - cron: '17 0 * * *'
+    - cron: '37 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+# Share the manual daily lock through publication. The called builder uses a separate group.
+concurrency:
+  group: immortalwrt-${{ github.ref }}-updates
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      changed: ${{ steps.detect.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 核查今日检测记录
+        id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 imagebuilder/daily_guard.py
+      - id: detect
+        if: steps.guard.outputs.run == 'yes'
+        uses: ./.github/actions/detect
+        env:
+          OUTPUT: reports
+          MODE: daily
+  firmware:
+    needs: monitor
+    if: needs.monitor.outputs.changed == 'yes'
+    permissions:
+      contents: write
+      actions: read
+      pull-requests: write
+    uses: ./.github/workflows/immortalwrt-imagebuilder.yml
+    with:
+      prepared: true

@@ -1,8 +1,14 @@
 name: ImmortalWrt Official ImageBuilder
 
 on:
-  schedule:
-    - cron: '17 0 * * *'  # Daily 08:17 Asia/Shanghai
+  workflow_call:
+    inputs:
+      prepared:
+        type: boolean
+        required: true
+      retest_run_id:
+        type: string
+        default: ''
   workflow_dispatch:
     inputs:
       check:
@@ -36,15 +42,15 @@ permissions:
   actions: read
 
 concurrency:
-  group: immortalwrt-${{ github.ref }}-${{ inputs.check == 'build' && github.sha || 'updates' }}
+  group: immortalwrt-${{ github.ref }}-${{ inputs.prepared && 'candidate' || inputs.check == 'build' && github.sha || 'updates' }}
   cancel-in-progress: false
 
 jobs:
   discover:
-    if: github.event_name == 'schedule' || contains(fromJSON('["daily","audit","verify","weekly","plugins","release"]'), inputs.check)
+    if: inputs.prepared || contains(fromJSON('["daily","audit","verify","weekly","plugins","release"]'), inputs.check)
     runs-on: ubuntu-24.04
     outputs:
-      changed: ${{ steps.detect.outputs.changed }}
+      changed: ${{ inputs.prepared && 'yes' || steps.detect.outputs.changed }}
     env:
       OUTPUT: reports
       MODE: ${{ inputs.check || 'daily' }}
@@ -52,28 +58,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: 预检打包脚本和更新规则
-        run: |
-          python3 -c "import pexpect" || (sudo apt-get update && sudo apt-get install -y python3-pexpect)
-          bash -n imagebuilder/sdk-build.sh
-          bash -n imagebuilder/upstreams/hook.sh
-          python3 -B -m unittest discover -s imagebuilder
       - id: detect
-        name: 检查插件、官方发行版和软件源
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [[ "$MODE" == daily || "$MODE" == weekly || "$MODE" == audit || "$MODE" == verify ]]; then
-            python3 imagebuilder/weekly.py weekly
-            python3 imagebuilder/upstreams/watch.py reports/upstream.json
-          else
-            REVIEW_NEXT_RELEASE=1 python3 imagebuilder/discover.py "$MODE"
-          fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: upstream-check
-          path: reports/
+        if: ${{ !inputs.prepared }}
+        uses: ./.github/actions/detect
+      - name: 确认调用方已提供同批候选
+        if: inputs.prepared
+        run: echo "使用每日检测上传的 upstream-check，下载失败将中止构建"
   build:
     needs: discover
     if: >-
@@ -121,7 +111,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID" > "$RUNNER_TEMP/source-run.json"
           jq -e --arg branch "$GITHUB_REF_NAME" --arg repo "$GITHUB_REPOSITORY" '
             .status == "completed" and .head_branch == $branch and .head_repository.full_name == $repo and
-            .path == ".github/workflows/immortalwrt-imagebuilder.yml"
+            (.path == ".github/workflows/immortalwrt-imagebuilder.yml" or .path == ".github/workflows/daily-monitor.yml")
           ' "$RUNNER_TEMP/source-run.json"
 
       - name: Download the verified firmware for replay
