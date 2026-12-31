@@ -1,8 +1,10 @@
 name: 每日固件更新检测
 on:
   schedule:
+    # Beijing 08:17, 09:37, 12:07 and 16:07. Same UTC day for the run guard.
     - cron: '17 0 * * *'
     - cron: '37 1 * * *'
+    - cron: '7 4,8 * * *'
   workflow_dispatch:
 
 permissions:
