@@ -9,10 +9,10 @@
       "643172f4dc0068e3e3974b0da19b61cf36f5cdbc9804d7acbbb43e71536058a4"
     ],
     "developer": {
-      "version": "alpha-g13b484b",
+      "version": "alpha-gc37e1a3",
       "archive": [
-        "https://raw.githubusercontent.com/vernesong/OpenClash/10649bf295013b4d219276962ebb8a900678de6d/dev/meta/clash-linux-amd64-v3.tar.gz",
-        "19ef7dca9bef9731d16d47ade993d97a6547841ed41879626ceb7cb93b2d1d9a"
+        "https://raw.githubusercontent.com/vernesong/OpenClash/7152f3a84080daebd7ed35c06760f60c16240021/dev/meta/clash-linux-amd64-v3.tar.gz",
+        "9a249a32e50746adc6cb0c959b58af83a7428a0c1d1e082fc99bae91798ed866"
       ]
     }
   },
