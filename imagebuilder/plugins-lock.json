@@ -1,18 +1,18 @@
 {
   "openclash": {
     "minimum": {
-      "luci-app-openclash": "0.48.027"
+      "luci-app-openclash": "0.48.028"
     },
     "github_repo": "vernesong/OpenClash",
     "source": [
-      "https://codeload.github.com/vernesong/OpenClash/tar.gz/28c9c7e1ef8ffeeb35522a295ba36cd848e285da",
-      "643172f4dc0068e3e3974b0da19b61cf36f5cdbc9804d7acbbb43e71536058a4"
+      "https://codeload.github.com/vernesong/OpenClash/tar.gz/9c16ceb8be3ed4e31af99267772783623d131978",
+      "c9a29d03b21cd7135880291f53857cdd400372aee2950673b326cfa7c6301d44"
     ],
     "developer": {
-      "version": "alpha-g13b484b",
+      "version": "alpha-g5b0deda",
       "archive": [
-        "https://raw.githubusercontent.com/vernesong/OpenClash/10649bf295013b4d219276962ebb8a900678de6d/dev/meta/clash-linux-amd64-v3.tar.gz",
-        "19ef7dca9bef9731d16d47ade993d97a6547841ed41879626ceb7cb93b2d1d9a"
+        "https://raw.githubusercontent.com/vernesong/OpenClash/8f8853a01d8852912e74a3638eb62c4a12bdad1d/dev/meta/clash-linux-amd64-v3.tar.gz",
+        "985833cbdc7a3a3983ceeae7d7a0532f65f1a22af611c5d46e3fa363dd0933c3"
       ]
     }
   },
